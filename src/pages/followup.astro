@@ -76,7 +76,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
   </div>
 
-  <!-- ACTION MODAL (Move Date / Note) -->
+  <!-- ACTION MODAL (Move Date / Mark Complete) -->
   <div id="fu-backdrop" class="hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"></div>
 
   <div id="fu-modal" class="hidden fixed z-50 bg-white shadow-xl border border-hairline overflow-hidden flex-col
@@ -99,11 +99,24 @@ import AppLayout from '../layouts/AppLayout.astro';
         <button id="fu-move-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors">Save New Date</button>
       </div>
 
-      <!-- Note Panel -->
-      <div id="fu-note-panel" class="hidden">
-        <label class="block text-[12px] font-medium text-ink-mute mb-1">Add a note</label>
-        <textarea id="fu-note-text" rows="3" class="w-full p-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent resize-none mb-4" placeholder="Type note here..."></textarea>
-        <button id="fu-note-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors">Save Note</button>
+      <!-- Mark Complete Panel -->
+      <div id="fu-complete-panel" class="hidden">
+        <label class="block text-[12px] font-medium text-ink-mute mb-1.5">Outcome <span class="text-ink-faint font-normal">(optional)</span></label>
+        <div class="flex p-1 bg-surface-hover rounded-xl mb-4" role="radiogroup" aria-label="Completion outcome">
+          <button type="button" data-outcome="done"
+            class="flex-1 h-9 rounded-lg text-[13px] font-bold bg-white text-ink shadow-sm transition-all">
+            Completed
+          </button>
+          <button type="button" data-outcome="cancelled"
+            class="flex-1 h-9 rounded-lg text-[13px] font-bold text-ink-mute hover:text-ink transition-all">
+            No longer needed
+          </button>
+        </div>
+
+        <label for="fu-complete-note" class="block text-[12px] font-medium text-ink-mute mb-1">Notes <span class="text-ink-faint font-normal">(optional)</span></label>
+        <textarea id="fu-complete-note" rows="3" class="w-full p-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent resize-none mb-4" placeholder="Add any details about this follow-up..."></textarea>
+
+        <button id="fu-complete-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors">Save &amp; Close Follow-up</button>
       </div>
     </div>
 

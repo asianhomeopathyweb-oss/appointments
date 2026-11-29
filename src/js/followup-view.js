@@ -8,8 +8,7 @@ import { getActiveClinicId } from './lib/clinic-context.js';
 import {
   get as getFollowup,
   resolve,
-  move,
-  addNote
+  move
 } from './followups.js';
 import { fmtDate, fmtRelative, isPast, todayISO } from './date-utils.js';
 import { showToast } from './lib/toast.js';
@@ -19,7 +18,8 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   fu: null,
   clinicId: null,
-  saving: false
+  saving: false,
+  completeOutcome: 'done'
 };
 
 // ---------- entry ----------
@@ -96,7 +96,7 @@ function renderHistory() {
           <div class="text-[13.5px] font-semibold text-ink">${esc(h.byName || 'System')}</div>
           <div class="text-[11px] text-ink-faint tnum shrink-0">${esc(fmtHistoryTime(h.at))}</div>
         </div>
-        <div class="text-[13px] text-ink-mute capitalize mt-0.5">${esc(h.action || '')}</div>
+        <div class="text-[13px] text-ink-mute mt-0.5">${esc(historyActionLabel(h.action))}</div>
         ${h.note ? `<div class="text-[12.5px] text-ink bg-surface-hover p-2 rounded-lg mt-2 border border-hairline/50">${esc(h.note)}</div>` : ''}
         ${h.to ? `<div class="text-[12.5px] font-medium text-accent mt-1">Moved to ${esc(fmtDate(h.to))}</div>` : ''}
       </div>
@@ -109,12 +109,12 @@ function renderActions() {
   const f = state.fu;
 
   if (f.status !== 'pending') {
-    root.innerHTML = `<div class="text-[13px] font-medium text-ink-mute py-4 text-center border border-hairline border-dashed rounded-xl bg-surface-hover/50">This follow-up is ${statusLabel(f.status).toLowerCase()}. No further actions available.</div>`;
+    root.innerHTML = `<div class="text-[13px] font-medium text-ink-mute py-4 text-center border border-hairline border-dashed rounded-xl bg-surface-hover/50">This follow-up is ${esc(statusLabel(f.status).toLowerCase())}. No further actions available.</div>`;
     return;
   }
 
   root.innerHTML = `
-    <!-- Primary Actions -->
+    <!-- Primary Action -->
     <button type="button" data-action="call" class="w-full h-12 rounded-xl bg-accent hover:bg-accent-hover text-white text-[14px] font-bold transition-colors shadow-sm flex items-center justify-center gap-2">
       <i class="bi bi-telephone-fill"></i> Call Patient
     </button>
@@ -128,18 +128,10 @@ function renderActions() {
         <i class="bi bi-arrow-right-circle"></i> Move Date
       </button>
     </div>
-    <div class="grid grid-cols-2 gap-3 mt-3">
-      <button type="button" data-action="note" class="h-11 rounded-xl bg-white hover:bg-surface-hover text-ink border border-hairline text-[13px] font-semibold transition-colors shadow-sm flex items-center justify-center gap-2">
-        <i class="bi bi-journal-text"></i> Note
-      </button>
-      <button type="button" data-action="done" class="h-11 rounded-xl bg-white hover:bg-emerald-50 text-emerald-600 border border-hairline hover:border-emerald-200 text-[13px] font-semibold transition-colors shadow-sm flex items-center justify-center gap-2">
-        <i class="bi bi-check-circle"></i> Done
-      </button>
-    </div>
-    
-    <!-- Danger Action -->
-    <button type="button" data-action="cancel" class="w-full mt-3 h-11 rounded-xl bg-white hover:bg-red-50 text-red-500 border border-hairline hover:border-red-200 text-[13px] font-semibold transition-colors shadow-sm flex items-center justify-center gap-2">
-      <i class="bi bi-x-circle"></i> Cancel Follow-up
+
+    <!-- Complete Action -->
+    <button type="button" data-action="complete" class="w-full mt-3 h-11 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-hairline hover:border-emerald-200 text-[13px] font-bold transition-colors shadow-sm flex items-center justify-center gap-2">
+      <i class="bi bi-check-circle"></i> Mark Complete
     </button>`;
 
   root.querySelectorAll('[data-action]').forEach((el) => {
@@ -161,6 +153,20 @@ function statusLabel(s) {
   return { pending: 'Pending', done: 'Done', cancelled: 'Cancelled', superseded: 'Superseded' }[s] || s || '—';
 }
 
+function historyActionLabel(action) {
+  const map = {
+    created: 'Created',
+    done: 'Completed',
+    cancelled: 'No longer needed',
+    superseded: 'Superseded',
+    moved: 'Moved',
+    note: 'Note added'
+  };
+  if (map[action]) return map[action];
+  if (!action) return '';
+  return String(action).charAt(0).toUpperCase() + String(action).slice(1);
+}
+
 function fmtHistoryTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -180,12 +186,11 @@ function wireEvents() {
 }
 
 async function onAction(action) {
+  if (state.saving) return;
   if (action === 'call') return doCall();
   if (action === 'book') return doBook();
   if (action === 'move') return showMoveDialog();
-  if (action === 'note') return showNoteDialog();
-  if (action === 'done') return doResolve('done');
-  if (action === 'cancel') return doResolve('cancelled');
+  if (action === 'complete') return showCompleteDialog();
 }
 
 function doCall() {
@@ -208,10 +213,25 @@ function doBook() {
 }
 
 // ---------- Modal Logic ----------
+function setOutcomeChoice(outcome) {
+  state.completeOutcome = outcome === 'cancelled' ? 'cancelled' : 'done';
+  document.querySelectorAll('#fu-complete-panel [data-outcome]').forEach((btn) => {
+    const val = btn.getAttribute('data-outcome');
+    const active = val === state.completeOutcome;
+    if (!active) {
+      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold text-ink-mute hover:text-ink transition-all';
+    } else if (val === 'cancelled') {
+      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold bg-red-50 text-red-700 shadow-sm transition-all';
+    } else {
+      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold bg-white text-ink shadow-sm transition-all';
+    }
+  });
+}
+
 function openModal(title, type) {
   $('#fu-modal-title').textContent = title;
   $('#fu-move-panel').classList.add('hidden');
-  $('#fu-note-panel').classList.add('hidden');
+  $('#fu-complete-panel').classList.add('hidden');
   
   if (type === 'move') {
     $('#fu-move-panel').classList.remove('hidden');
@@ -219,10 +239,11 @@ function openModal(title, type) {
     setTimeout(() => {
       try { $('#fu-move-date').showPicker && $('#fu-move-date').showPicker(); } catch {}
     }, 150);
-  } else if (type === 'note') {
-    $('#fu-note-panel').classList.remove('hidden');
-    $('#fu-note-text').value = '';
-    setTimeout(() => $('#fu-note-text').focus(), 150);
+  } else if (type === 'complete') {
+    $('#fu-complete-panel').classList.remove('hidden');
+    setOutcomeChoice('done');
+    $('#fu-complete-note').value = '';
+    setTimeout(() => $('#fu-complete-note').focus(), 150);
   }
 
   $('#fu-backdrop').classList.remove('hidden');
@@ -249,22 +270,30 @@ function wireModal() {
   });
 
   $('#fu-move-save')?.addEventListener('click', () => {
+    if (state.saving) return;
     const d = $('#fu-move-date').value;
     if (!d) return;
     closeModal();
     performMove(d);
   });
 
-  $('#fu-note-save')?.addEventListener('click', () => {
-    const n = $('#fu-note-text').value.trim();
-    if (!n) return;
+  document.querySelectorAll('#fu-complete-panel [data-outcome]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setOutcomeChoice(btn.getAttribute('data-outcome'));
+    });
+  });
+
+  $('#fu-complete-save')?.addEventListener('click', () => {
+    if (state.saving) return;
+    const note = $('#fu-complete-note').value.trim();
+    const outcome = state.completeOutcome || 'done';
     closeModal();
-    performNote(n);
+    performComplete(outcome, note);
   });
 }
 
 function showMoveDialog() { openModal('Move Due Date', 'move'); }
-function showNoteDialog() { openModal('Add Note', 'note'); }
+function showCompleteDialog() { openModal('Mark Follow-up Complete', 'complete'); }
 
 // ---------- Actions ----------
 async function performMove(newDate) {
@@ -281,26 +310,12 @@ async function performMove(newDate) {
   } finally { state.saving = false; }
 }
 
-async function performNote(note) {
+async function performComplete(status, note) {
   if (state.saving) return;
   state.saving = true;
   try {
-    await addNote(state.fu.id, note);
-    showToast('Note added');
-    state.fu = await getFollowup(state.fu.id);
-    render();
-  } catch (err) {
-    showToast('Could not add note', 'error');
-  } finally { state.saving = false; }
-}
-
-async function doResolve(status) {
-  const label = status === 'done' ? 'Done' : 'Cancelled';
-  if (!confirm(`Mark this follow-up as ${label.toLowerCase()}?`)) return;
-  state.saving = true;
-  try {
-    await resolve(state.fu.id, status, '');
-    showToast('Follow-up ' + status);
+    await resolve(state.fu.id, status, note);
+    showToast(status === 'done' ? 'Follow-up completed' : 'Follow-up marked no longer needed');
     state.fu = await getFollowup(state.fu.id);
     render();
   } catch (err) {
@@ -310,5 +325,5 @@ async function doResolve(status) {
 
 function renderError(msg) {
   const root = $('#fu-body');
-  if (root) root.innerHTML = `<div class="p-10 text-center text-[14px] font-medium text-ink-mute">${msg}</div>`;
+  if (root) root.innerHTML = `<div class="p-10 text-center text-[14px] font-medium text-ink-mute">${esc(msg)}</div>`;
 }

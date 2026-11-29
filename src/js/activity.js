@@ -33,6 +33,7 @@ const ACTION_LABELS = {
   followup_created:           'Created follow-up',
   followup_resolved:          'Resolved follow-up',
   followup_superseded:        'Superseded follow-up',
+  followup_moved:             'Moved follow-up',
   call_created:               'Logged call',
   call_resolved:              'Resolved call',
   patient_created:            'Added patient'
@@ -40,7 +41,7 @@ const ACTION_LABELS = {
 
 // Which category each action belongs to — used by the filter pills.
 function categoryOf(action) {
-  if (!action) return 'other';
+  if (typeof action !== 'string' || !action) return 'other';
   if (action.startsWith('appointment_')) return 'appointments';
   if (action.startsWith('followup_'))    return 'followups';
   if (action.startsWith('call_'))        return 'calls';
@@ -49,7 +50,7 @@ function categoryOf(action) {
 }
 
 function isAppointmentsAction(action) {
-  if (!action) return false;
+  if (typeof action !== 'string' || !action) return false;
   if (APPOINTMENTS_EXACT.includes(action)) return true;
   return APPOINTMENTS_PREFIXES.some((p) => action.startsWith(p));
 }
@@ -57,11 +58,33 @@ function isAppointmentsAction(action) {
 function toMillis(ts) {
   if (!ts) return 0;
   try {
-    if (ts.toMillis) return ts.toMillis();
-    if (ts.seconds) return ts.seconds * 1000;
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts.seconds === 'number') return ts.seconds * 1000;
     const d = new Date(ts);
-    return isNaN(d.getTime()) ? 0 : d.getTime();
-  } catch { return 0; }
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  } catch {
+    return 0;
+  }
+}
+
+function formatRowTimeAndKey(ms) {
+  if (!ms) return { timeStr: '—', dateKey: 'unknown' };
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return { timeStr: '—', dateKey: 'unknown' };
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const da = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return {
+    timeStr: `${h}:${m}`,
+    dateKey: `${y}-${mo}-${da}`
+  };
+}
+
+function fallbackActionLabel(action) {
+  if (typeof action !== 'string' || !action.trim()) return 'Activity';
+  return action.replace(/_/g, ' ');
 }
 
 /**
@@ -70,7 +93,7 @@ function toMillis(ts) {
  *
  * Each returned entry:
  *   { id, clinicId, uid, name, role, action, targetId, timestamp,
- *     label, category, ms }
+ *     label, category, ms, timeStr, dateKey }
  */
 export async function listRecent(clinicId, limit = 200) {
   const q = query(
@@ -81,7 +104,9 @@ export async function listRecent(clinicId, limit = 200) {
 
   const rows = snap.docs
     .map((d) => {
-      const raw = d.data();
+      const raw = d.data() || {};
+      const ms = toMillis(raw.timestamp);
+      const { timeStr, dateKey } = formatRowTimeAndKey(ms);
       return {
         id: d.id,
         clinicId: raw.clinicId,
@@ -91,7 +116,9 @@ export async function listRecent(clinicId, limit = 200) {
         action: raw.action,
         targetId: raw.targetId || '',
         timestamp: raw.timestamp,
-        ms: toMillis(raw.timestamp)
+        ms,
+        timeStr,
+        dateKey
       };
     })
     .filter((r) => isAppointmentsAction(r.action));
@@ -100,7 +127,7 @@ export async function listRecent(clinicId, limit = 200) {
 
   return rows.slice(0, limit).map((r) => ({
     ...r,
-    label: ACTION_LABELS[r.action] || r.action.replace(/_/g, ' '),
+    label: ACTION_LABELS[r.action] || fallbackActionLabel(r.action),
     category: categoryOf(r.action)
   }));
 }

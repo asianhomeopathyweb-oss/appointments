@@ -43,7 +43,7 @@ import AppLayout from '../layouts/AppLayout.astro';
   <script>
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
     import { getActiveClinicId } from '../js/lib/clinic-context.js';
-    import { listRecent, categoryOf } from '../js/activity.js';
+    import { listRecent } from '../js/activity.js';
     import { fmtDate, todayISO, addDays } from '../js/date-utils.js';
 
     const $ = (sel) => document.querySelector(sel);
@@ -52,7 +52,8 @@ import AppLayout from '../layouts/AppLayout.astro';
       clinicId: null,
       rows: [],
       filter: 'all',
-      loading: false
+      loading: false,
+      error: false
     };
 
     function esc(s) {
@@ -61,27 +62,12 @@ import AppLayout from '../layouts/AppLayout.astro';
         .split('"').join('&quot;').split("'").join('&#39;');
     }
 
-    function fmtTime(ms) {
-      if (!ms) return '—';
-      const d = new Date(ms);
-      const h = String(d.getHours()).padStart(2, '0');
-      const m = String(d.getMinutes()).padStart(2, '0');
-      return `${h}:${m}`;
-    }
-
-    function dateKey(ms) {
-      const d = new Date(ms);
-      const y = d.getFullYear();
-      const mo = String(d.getMonth() + 1).padStart(2, '0');
-      const da = String(d.getDate()).padStart(2, '0');
-      return `${y}-${mo}-${da}`;
-    }
-
-    function groupLabel(iso) {
+    function groupLabel(key) {
+      if (!key || key === 'unknown') return 'Date unavailable';
       const t = todayISO();
-      if (iso === t) return 'Today';
-      if (iso === addDays(t, -1)) return 'Yesterday';
-      return fmtDate(iso);
+      if (key === t) return 'Today';
+      if (key === addDays(t, -1)) return 'Yesterday';
+      return fmtDate(key);
     }
 
     function pillClass(cat) {
@@ -102,19 +88,47 @@ import AppLayout from '../layouts/AppLayout.astro';
     function render() {
       const root = $('#act-list');
       const sub = $('#act-sub');
+      if (!root) return;
+
       const list = filtered();
 
       if (sub) {
-        sub.textContent = state.loading
-          ? 'Loading…'
-          : list.length === 0 ? 'No activity' : `${list.length} entr${list.length === 1 ? 'y' : 'ies'}`;
+        if (state.loading) {
+          sub.textContent = 'Loading…';
+        } else if (state.error) {
+          sub.textContent = 'Error';
+        } else if (list.length === 0) {
+          sub.textContent = 'No activity';
+        } else {
+          sub.textContent = `${list.length} entr${list.length === 1 ? 'y' : 'ies'}`;
+        }
+      }
+
+      if (state.loading) {
+        root.innerHTML = `
+          <div class="p-12 text-center text-[13px] font-medium text-ink-mute">
+            Loading activity…
+          </div>`;
+        return;
+      }
+
+      if (state.error) {
+        root.innerHTML = `
+          <div class="p-12 text-center flex flex-col items-center justify-center">
+            <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-4">
+              <i class="bi bi-exclamation-triangle text-[24px] text-red-500"></i>
+            </div>
+            <div class="text-[15px] font-bold text-ink mb-1">Could not load activity.</div>
+            <div class="text-[13px] text-ink-mute">Please check your connection and try refreshing.</div>
+          </div>`;
+        return;
       }
 
       if (list.length === 0) {
         root.innerHTML = `
           <div class="p-12 text-center flex flex-col items-center justify-center">
             <div class="w-16 h-16 bg-surface-hover rounded-full flex items-center justify-center mb-4">
-               <i class="bi bi-clock-history text-[24px] text-ink-faint"></i>
+              <i class="bi bi-clock-history text-[24px] text-ink-faint"></i>
             </div>
             <div class="text-[15px] font-bold text-ink mb-1">No activity recorded yet.</div>
             <div class="text-[13px] text-ink-mute">Actions you take in Appointments will appear here.</div>
@@ -122,11 +136,11 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
-      // Group by date
+      // Group by pre-computed dateKey
       const groups = [];
       let currentKey = null;
       for (const r of list) {
-        const k = dateKey(r.ms);
+        const k = r.dateKey || 'unknown';
         if (k !== currentKey) {
           groups.push({ key: k, label: groupLabel(k), items: [] });
           currentKey = k;
@@ -140,14 +154,14 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
         ${g.items.map((r) => `
           <div class="flex items-center gap-4 px-6 py-4 hover:bg-surface-hover transition-colors">
-            <div class="w-[50px] shrink-0 text-[13px] font-semibold text-ink-mute tnum">${esc(fmtTime(r.ms))}</div>
+            <div class="w-[50px] shrink-0 text-[13px] font-semibold text-ink-mute tnum">${esc(r.timeStr || '—')}</div>
             
             <div class="flex-1 min-w-0">
               <div class="text-[14px] font-bold text-ink truncate">${esc(r.label)}</div>
               <div class="text-[12.5px] text-ink-mute truncate mt-0.5">
                 ${esc(r.name || '—')}
                 ${r.role ? `<span class="mx-1 text-ink-faint">·</span>${esc(r.role)}` : ''}
-                ${r.targetId ? `<span class="mx-1 text-ink-faint">·</span><span class="text-ink-faint font-mono text-[11px]">${esc(r.targetId.slice(0, 6))}</span>` : ''}
+                ${r.targetId ? `<span class="mx-1 text-ink-faint">·</span><span class="text-ink-faint font-mono text-[11px]">${esc(String(r.targetId).slice(0, 6))}</span>` : ''}
               </div>
             </div>
             
@@ -177,11 +191,14 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     async function load() {
       state.loading = true;
+      state.error = false;
       render();
       try {
         state.rows = await listRecent(state.clinicId, 200);
       } catch (err) {
+        console.error('Activity load failed:', err);
         state.rows = [];
+        state.error = true;
       } finally {
         state.loading = false;
         render();

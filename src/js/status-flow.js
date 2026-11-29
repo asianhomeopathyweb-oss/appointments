@@ -9,7 +9,7 @@ import { getActiveClinicId } from './lib/clinic-context.js';
 import { get as getAppointment, updateStatus, reschedule as rescheduleAppt } from './appointments.js';
 import { createFromVisit, findPendingForPatient, supersede } from './followups.js';
 import { generateSlots } from './slot-grid.js';
-import { fmtDate, fmtSlot, intervalToDate } from './date-utils.js';
+import { fmtDate, fmtSlot, intervalToDate, todayISO } from './date-utils.js';
 import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { db } from './lib/firebase-init.js';
 import { showToast } from './lib/toast.js';
@@ -26,6 +26,8 @@ const state = {
   pendingFollowup: null,
   saving: false
 };
+
+let slotRequestId = 0;
 
 // ---------- entry ----------
 export async function startStatusFlow() {
@@ -44,8 +46,12 @@ export async function startStatusFlow() {
   }
   if (!state.appointment) { renderError('Appointment not found.'); return; }
 
-  state.schedule = await loadSchedule(state.clinicId);
-  state.pendingFollowup = await findPendingForPatient(state.clinicId, state.appointment.patientId);
+  const [schedule, pendingFollowup] = await Promise.all([
+    loadSchedule(state.clinicId),
+    findPendingForPatient(state.clinicId, state.appointment.patientId)
+  ]);
+  state.schedule = schedule;
+  state.pendingFollowup = pendingFollowup;
 
   wireEvents();
   renderHeader();
@@ -57,7 +63,9 @@ async function loadSchedule(clinicId) {
     const snap = await getDoc(doc(db, 'clinicSchedule', clinicId));
     if (!snap.exists()) return null;
     return snap.data();
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // ---------- rendering ----------
@@ -150,7 +158,7 @@ function button(label, action, kind, icon) {
     danger: 'bg-white hover:bg-red-50 text-red-500 border border-hairline hover:border-red-200',
     secondary: 'bg-white hover:bg-surface-hover text-ink border border-hairline'
   };
-  return `<button type="button" data-action="${action}" class="${base} ${styles[kind]}"><i class="bi ${icon}"></i> ${label}</button>`;
+  return `<button type="button" data-action="${esc(action)}" class="${base} ${styles[kind]}"><i class="bi ${esc(icon)}"></i> ${esc(label)}</button>`;
 }
 
 function setText(sel, value) {
@@ -163,12 +171,12 @@ function wireEvents() {
   $('#appt-close')?.addEventListener('click', () => history.back());
   $('#appt-backdrop')?.addEventListener('click', closeModal);
   $('#appt-modal-close')?.addEventListener('click', closeModal);
-  
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#appt-modal').classList.contains('hidden')) closeModal();
+    if (e.key === 'Escape' && !$('#appt-modal')?.classList.contains('hidden')) closeModal();
   });
 
-  ['#fu-date', '#res-date'].forEach(sel => {
+  ['#fu-date', '#res-date'].forEach((sel) => {
     const el = $(sel);
     if (!el) return;
     el.addEventListener('click', () => {
@@ -177,31 +185,32 @@ function wireEvents() {
   });
 
   $('#fu-back')?.addEventListener('click', () => {
-    $('#panel-followup').classList.add('hidden');
-    $('#appt-actions').classList.remove('hidden');
+    $('#panel-followup')?.classList.add('hidden');
+    $('#appt-actions')?.classList.remove('hidden');
   });
 
   $('#fu-save')?.addEventListener('click', doFollowupSave);
 
   $('#res-back')?.addEventListener('click', () => {
-    $('#panel-reschedule').classList.add('hidden');
-    $('#appt-actions').classList.remove('hidden');
+    $('#panel-reschedule')?.classList.add('hidden');
+    $('#appt-actions')?.classList.remove('hidden');
   });
 
   $('#res-date')?.addEventListener('change', populateRescheduleSlots);
   $('#res-save')?.addEventListener('click', doRescheduleSave);
 
-  document.querySelectorAll('#panel-cancel [data-reason]').forEach(el => {
+  document.querySelectorAll('#panel-cancel [data-reason]').forEach((el) => {
     el.addEventListener('click', () => doCancel(el.getAttribute('data-reason')));
   });
 
   $('#cancel-back')?.addEventListener('click', () => {
-    $('#panel-cancel').classList.add('hidden');
-    $('#appt-actions').classList.remove('hidden');
+    $('#panel-cancel')?.classList.add('hidden');
+    $('#appt-actions')?.classList.remove('hidden');
   });
 }
 
 async function onAction(action) {
+  if (state.saving) return;
   if (action === 'seen') { showFollowupPicker(); return; }
   if (action === 'move') { showMovePicker(); return; }
   if (action === 'cancel') { showCancelPicker(); return; }
@@ -210,65 +219,67 @@ async function onAction(action) {
 
 // ---------- Modal Control ----------
 function openModal(title) {
-  $('#appt-modal-title').textContent = title;
-  $('#panel-followup').classList.add('hidden');
-  $('#panel-reschedule').classList.add('hidden');
-  $('#panel-cancel').classList.add('hidden');
-  
-  $('#appt-actions').classList.add('hidden');
+  setText('#appt-modal-title', title);
+  $('#panel-followup')?.classList.add('hidden');
+  $('#panel-reschedule')?.classList.add('hidden');
+  $('#panel-cancel')?.classList.add('hidden');
+  $('#appt-actions')?.classList.add('hidden');
 
-  $('#appt-backdrop').classList.remove('hidden');
-  $('#appt-modal').classList.remove('hidden');
-  $('#appt-modal').classList.add('flex');
+  $('#appt-backdrop')?.classList.remove('hidden');
+  $('#appt-modal')?.classList.remove('hidden');
+  $('#appt-modal')?.classList.add('flex');
 }
 
 function closeModal() {
-  $('#appt-backdrop').classList.add('hidden');
-  $('#appt-modal').classList.add('hidden');
-  $('#appt-modal').classList.remove('flex');
-  $('#appt-actions').classList.remove('hidden');
+  $('#appt-backdrop')?.classList.add('hidden');
+  $('#appt-modal')?.classList.add('hidden');
+  $('#appt-modal')?.classList.remove('flex');
+  $('#appt-actions')?.classList.remove('hidden');
 }
 
 // ---------- Pickers ----------
 function showFollowupPicker() {
   openModal('Mark Seen');
-  $('#panel-followup').classList.remove('hidden');
-  
-  $('#fu-date').value = '';
-  $('#fu-interval').value = '';
-  
+  $('#panel-followup')?.classList.remove('hidden');
+
+  const dateInput = $('#fu-date');
+  const intervalInput = $('#fu-interval');
+  if (dateInput) dateInput.value = '';
+  if (intervalInput) intervalInput.value = '';
+
   const note = $('#fu-pending-note');
   if (state.pendingFollowup && note) {
     note.classList.remove('hidden');
     note.className = 'bg-blue-50 text-[12px] text-blue-700 border border-blue-200 p-3 rounded-lg mb-4';
-    note.innerHTML = `Patient has an existing follow-up scheduled for <strong>${fmtDate(state.pendingFollowup.dueDate)}</strong>.`;
+    note.innerHTML = `Existing follow-up due <strong>${esc(fmtDate(state.pendingFollowup.dueDate))}</strong>. Choosing a new date or interval will replace it; leaving both blank keeps it as is.`;
   } else if (note) {
     note.classList.add('hidden');
   }
 
   setTimeout(() => {
-    try { $('#fu-date').showPicker && $('#fu-date').showPicker(); } catch {}
+    try { dateInput?.showPicker && dateInput.showPicker(); } catch {}
   }, 150);
 }
 
 function showMovePicker() {
   openModal('Reschedule Appointment');
-  $('#panel-reschedule').classList.remove('hidden');
-  $('#res-date').value = state.appointment.date;
+  $('#panel-reschedule')?.classList.remove('hidden');
+  const resDate = $('#res-date');
+  if (resDate) resDate.value = state.appointment.date;
   populateRescheduleSlots();
 }
 
 function showCancelPicker() {
   openModal('Cancel Appointment');
-  $('#panel-cancel').classList.remove('hidden');
+  $('#panel-cancel')?.classList.remove('hidden');
 }
 
 // ---------- Actions ----------
 async function doFollowupSave() {
   if (state.saving) return;
-  const pickedDate = $('#fu-date').value;
-  const pickedInterval = $('#fu-interval').value;
-  
+  const pickedDate = $('#fu-date')?.value || '';
+  const pickedInterval = $('#fu-interval')?.value || '';
+
   let dueDate = null;
   let days = null;
 
@@ -279,35 +290,45 @@ async function doFollowupSave() {
     dueDate = intervalToDate(state.appointment.date, days);
   }
 
+  if (dueDate && dueDate < todayISO()) {
+    const pastOk = confirm(`The selected follow-up date (${fmtDate(dueDate)}) is in the past. Continue anyway?`);
+    if (!pastOk) return;
+  }
+
   if (!dueDate) {
-    const msg = state.pendingFollowup 
+    const msg = state.pendingFollowup
       ? `No new date picked. The existing follow-up (${fmtDate(state.pendingFollowup.dueDate)}) will remain as is. Continue?`
       : `No follow-up date selected. Are you sure you want to mark this patient as seen without a follow-up?`;
-    
+
     const proceed = confirm(msg);
     if (!proceed) return;
   }
 
   state.saving = true;
+  let markedSeen = false;
   try {
     await updateStatus(state.appointment.id, 'seen', '');
-    
+    markedSeen = true;
+
     if (dueDate) {
       if (state.pendingFollowup) {
         await supersede(
-          state.pendingFollowup.id, 
-          `Visited early on ${state.appointment.date}`, 
+          state.pendingFollowup.id,
+          `Visited early on ${state.appointment.date}`,
           dueDate
         );
       }
       await createFromVisit(state.appointment, days, dueDate);
     }
-    
+
     showToast('Marked seen', 'success');
     setTimeout(() => history.back(), 400);
   } catch (err) {
     console.error(err);
-    showToast('Could not complete', 'error');
+    showToast(
+      markedSeen ? 'Marked seen, but follow-up could not be updated' : 'Could not complete',
+      'error'
+    );
     state.saving = false;
   }
 }
@@ -315,18 +336,19 @@ async function doFollowupSave() {
 async function populateRescheduleSlots() {
   const appt = state.appointment;
   if (!appt || !state.schedule) return;
-  
+
   const dateInput = $('#res-date');
   const slotSelect = $('#res-slot');
   if (!dateInput || !slotSelect) return;
 
+  const reqId = ++slotRequestId;
   const pickedDate = dateInput.value || appt.date;
   const slots = generateSlots(state.schedule);
 
   slotSelect.innerHTML = `<option value="">Loading slots…</option>`;
 
   const occupancies = await Promise.all(
-    slots.map(slot =>
+    slots.map((slot) =>
       checkSlotOccupancy({
         clinicId: state.clinicId,
         dateISO: pickedDate,
@@ -336,20 +358,22 @@ async function populateRescheduleSlots() {
     )
   );
 
+  if (reqId !== slotRequestId) return;
+
   slotSelect.innerHTML = slots.map((s, i) => {
     const occ = occupancies[i];
     const isOriginal = s === appt.slot && pickedDate === appt.date;
     const label = occ.count > 0
       ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'})`
       : `${fmtSlot(s)} — Free`;
-    return `<option value="${s}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
+    return `<option value="${esc(s)}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
   }).join('');
 }
 
 async function doRescheduleSave() {
   if (state.saving) return;
-  const newDate = $('#res-date').value;
-  const newSlot = $('#res-slot').value;
+  const newDate = $('#res-date')?.value || '';
+  const newSlot = $('#res-slot')?.value || '';
   if (!newDate || !newSlot) { showToast('Pick date and slot', 'error'); return; }
 
   state.saving = true;
@@ -363,9 +387,9 @@ async function doRescheduleSave() {
 
     if (occ.count > 0) {
       const who = occ.conflict?.patientName || 'another patient';
-      
+
       if (occ.conflict?.isDurationConflict) {
-         const proceed = confirm(
+        const proceed = confirm(
           `This time is blocked by ${who}'s New Patient appointment. Move this patient here anyway?`
         );
         if (!proceed) { state.saving = false; return; }
@@ -420,6 +444,6 @@ async function doReopen() {
 function renderError(msg) {
   const root = $('#appt-body');
   if (root) {
-    root.innerHTML = `<div class="p-8 text-center text-[14px] text-ink-mute">${msg}</div>`;
+    root.innerHTML = `<div class="p-8 text-center text-[14px] text-ink-mute">${esc(msg)}</div>`;
   }
 }

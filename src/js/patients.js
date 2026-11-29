@@ -31,9 +31,10 @@ const FETCH_LIMIT = 500;
 // Helper to force Title Case
 function toTitleCase(str) {
   if (!str) return '';
-  return String(str).trim().replace(/\s+/g, ' ').replace(/\S+/g, w =>
-    w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-  );
+  return String(str)
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
 
 async function fetchAll(clinicId) {
@@ -99,11 +100,15 @@ export async function create({
   age,
   sex,
   address,
-  referral
+  referral,
+  referredByPatientId,
+  referredByPatientName
 }) {
   const m = me();
   const finalName = toTitleCase(name);
   const trimmedPhone = (phone || '').trim();
+  const cleanReferral = (referral || '').trim();
+  const isReferral = cleanReferral === 'Referral';
 
   const record = {
     name: finalName,
@@ -113,7 +118,9 @@ export async function create({
     age: (age === null || age === undefined || age === '') ? null : Number(age),
     sex: sex || '',
     address: (address || '').trim(),
-    referral: referral || '',
+    referral: cleanReferral,
+    referredByPatientId: isReferral ? String(referredByPatientId || '').trim() : '',
+    referredByPatientName: isReferral ? toTitleCase(referredByPatientName || '') : '',
     created_at: serverTimestamp(),
     createdBy: m.uid,
     created_via: 'appointments',
@@ -148,6 +155,19 @@ export async function updatePatient(id, changes) {
   if (typeof patch.address === 'string') {
     patch.address = patch.address.trim();
   }
+  if (typeof patch.referral === 'string') {
+    patch.referral = patch.referral.trim();
+    if (patch.referral !== 'Referral') {
+      patch.referredByPatientId = '';
+      patch.referredByPatientName = '';
+    }
+  }
+  if (typeof patch.referredByPatientId === 'string') {
+    patch.referredByPatientId = patch.referredByPatientId.trim();
+  }
+  if (typeof patch.referredByPatientName === 'string') {
+    patch.referredByPatientName = toTitleCase(patch.referredByPatientName);
+  }
   if (patch.age === '' || patch.age === undefined) {
     patch.age = null;
   } else if (patch.age !== null && patch.age !== undefined) {
@@ -160,7 +180,7 @@ export async function updatePatient(id, changes) {
   patch.updated_via = 'appointments';
 
   await updateDoc(doc(db, 'patients', id), patch);
-  
+
   // Sync denormalized data if name or phone changed
   if (patch.name || patch.phone) {
     await syncPatientDetails(id, patch.name, patch.phone);
@@ -175,15 +195,15 @@ export async function updatePatient(id, changes) {
  */
 async function syncPatientDetails(patientId, newName, newPhone) {
   const collections = ['appointments', 'followUps', 'calls'];
-  
+
   for (const colName of collections) {
     try {
       // Query only by patientId to avoid composite index
       const q = query(collection(db, colName), where('patientId', '==', patientId));
       const snap = await getDocs(q);
-      
+
       const updates = [];
-      snap.forEach(d => {
+      snap.forEach((d) => {
         const data = d.data();
         const updateData = {};
         let needsUpdate = false;
@@ -221,24 +241,24 @@ async function syncPatientDetails(patientId, newName, newPhone) {
  */
 export async function checkPatientReferences(patientId) {
   if (!patientId) return { hasReferences: false, count: 0 };
-  
+
   let count = 0;
   // We check: appointments, followUps, calls, invoices
   const collectionsToCheck = ['appointments', 'followUps', 'calls', 'invoices'];
-  
+
   for (const colName of collectionsToCheck) {
     try {
       const q = query(collection(db, colName), where('patientId', '==', patientId));
       const snap = await getDocs(q);
       // Only count non-deleted ones
-      snap.forEach(d => {
+      snap.forEach((d) => {
         if (d.data().deleted !== true) count++;
       });
     } catch (err) {
       console.warn(`Failed to check references in ${colName}`, err);
     }
   }
-  
+
   return { hasReferences: count > 0, count };
 }
 
@@ -247,7 +267,7 @@ export async function checkPatientReferences(patientId) {
  */
 export async function deletePatient(patientId) {
   if (!patientId) throw new Error('deletePatient: id required');
-  
+
   const refs = await checkPatientReferences(patientId);
   if (refs.hasReferences) {
     throw new Error(`Cannot delete patient. They have ${refs.count} associated records (appointments/bills/calls). Use the Merge tool to consolidate them instead.`);
@@ -259,7 +279,7 @@ export async function deletePatient(patientId) {
     deleted_at: serverTimestamp(),
     deletedBy: m.uid
   });
-  
+
   try { await writeAudit('patient_deleted', patientId); } catch {}
   return true;
 }
@@ -276,16 +296,16 @@ export async function mergePatients(keepId, absorbId, keepData) {
 
   const m = me();
   const batch = writeBatch(db);
-  
+
   const collectionsToUpdate = ['appointments', 'followUps', 'calls', 'invoices'];
-  
+
   for (const colName of collectionsToUpdate) {
     try {
       // Query only by patientId to avoid composite index
       const q = query(collection(db, colName), where('patientId', '==', absorbId));
       const snap = await getDocs(q);
-      
-      snap.forEach(d => {
+
+      snap.forEach((d) => {
         const ref = doc(db, colName, d.id);
         // Overwrite the patient snapshot fields AND the ID
         batch.update(ref, {

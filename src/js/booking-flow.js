@@ -9,20 +9,13 @@ import { create as createAppointment, listForDay, listForPatient } from './appoi
 import { slotsForType, fitsInGrid, checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { generateSlots, isDayOpen } from './slot-grid.js';
 import { todayISO, fmtDate, fmtSlot, addDays, isoToDate } from './date-utils.js';
+import { createReferralController, toTitleCase, normalizeAgeForSave } from './lib/patient-details.js';
 import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { db } from './lib/firebase-init.js';
 import { showToast } from './lib/toast.js';
 import { esc } from './lib/format.js';
 
 const $ = (sel) => document.querySelector(sel);
-
-// Helper to force Title Case
-function toTitleCase(str) {
-  if (!str) return '';
-  return String(str).trim().replace(/\s+/g, ' ').replace(/\S+/g, w =>
-    w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-  );
-}
 
 const state = {
   clinicId: null,
@@ -33,13 +26,16 @@ const state = {
   slots: [],
   existingBySlot: {},
   patient: null,
-  selectedReferrer: null,
   type: 'followup',
   mode: 'visit',
   saving: false,
   creatingPatient: false,
   weekStart: todayISO()
 };
+
+const npReferralCtrl = createReferralController('np', {
+  getClinicId: () => state.clinicId
+});
 
 export async function startBookingFlow() {
   const m = me();
@@ -54,11 +50,11 @@ export async function startBookingFlow() {
   await readQueryParams();
   wireEvents();
   renderDateStrip();
-  
+
   $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
-  
+
   await refreshExisting();
-  
+
   renderSlotGrid();
   renderSummary();
   updateToggles();
@@ -88,11 +84,10 @@ async function readQueryParams() {
 }
 
 async function selectPatient(patient) {
-  // FORCE TITLE CASE HERE
-  state.patient = { 
-    id: patient.id, 
-    name: toTitleCase(patient.name), 
-    phone: patient.phone || '' 
+  state.patient = {
+    id: patient.id,
+    name: toTitleCase(patient.name),
+    phone: patient.phone || ''
   };
 
   const searchWrap = $('#patient-search-wrap');
@@ -146,10 +141,10 @@ function renderDateStrip() {
   const days = [];
   for (let i = 0; i < 7; i++) days.push(addDays(start, i));
 
-  strip.innerHTML = days.map(iso => {
+  strip.innerHTML = days.map((iso) => {
     const isSelected = iso === state.dateISO;
     const d = isoToDate(iso);
-    const dayName = ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
+    const dayName = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()];
     const dayNum = d.getDate();
 
     const cls = isSelected
@@ -164,12 +159,12 @@ function renderDateStrip() {
       </button>`;
   }).join('');
 
-  strip.querySelectorAll('[data-day]').forEach(el => {
+  strip.querySelectorAll('[data-day]').forEach((el) => {
     el.addEventListener('click', async () => {
       state.dateISO = el.getAttribute('data-day');
       state.slot = null;
       renderDateStrip();
-      
+
       $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
       await refreshExisting();
       renderSlotGrid();
@@ -223,7 +218,7 @@ function renderSlotGrid() {
   root.querySelectorAll('[data-slot]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const slot = btn.getAttribute('data-slot');
-      
+
       const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
 
       let occ = { count: 0, conflict: null };
@@ -241,9 +236,9 @@ function renderSlotGrid() {
         const proceed = confirm(
           `This time conflicts with ${who}. Are you booking a family member or overbooking? Click OK to force.`
         );
-        if (!proceed) return; 
+        if (!proceed) return;
       }
-      
+
       state.slot = slot;
       renderSlotGrid();
       renderSummary();
@@ -280,17 +275,17 @@ async function refreshExisting() {
     const rows = await listForDay(state.clinicId, state.dateISO);
     const g = {};
     const slots = generateSlots(state.schedule);
-    
+
     for (const r of rows) {
       if (r.status === 'cancelled') continue;
-      
+
       const duration = r.durationSlots || 1;
       const startIndex = slots.indexOf(r.slot);
-      
+
       if (startIndex !== -1) {
         for (let i = 0; i < duration; i++) {
           if (slots[startIndex + i]) {
-             g[slots[startIndex + i]] = (g[slots[startIndex + i]] || 0) + 1;
+            g[slots[startIndex + i]] = (g[slots[startIndex + i]] || 0) + 1;
           }
         }
       }
@@ -318,7 +313,7 @@ function wireEvents() {
     pickerInput.addEventListener('change', async (e) => {
       if (e.target.value) {
         state.dateISO = e.target.value;
-        state.weekStart = state.dateISO; 
+        state.weekStart = state.dateISO;
         state.slot = null;
         renderDateStrip();
         $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
@@ -430,103 +425,8 @@ function wireEvents() {
     updateModalSaveState();
   });
   $('#np-phone')?.addEventListener('input', updateModalSaveState);
-  $('#np-referral')?.addEventListener('change', syncReferrerField);
-  $('#np-referrer-clear')?.addEventListener('click', clearSelectedReferrer);
-
-  let refTimer = null;
-  $('#np-referrer-search')?.addEventListener('input', (e) => {
-    clearTimeout(refTimer);
-    const q = e.target.value.trim();
-    if (q.length < 2) {
-      const resEl = $('#np-referrer-results');
-      if (resEl) resEl.innerHTML = '';
-      return;
-    }
-    refTimer = setTimeout(() => runReferrerSearch(q), 250);
-  });
-
-  $('#np-referrer-results')?.addEventListener('click', (e) => {
-    const row = e.target.closest('[data-ref-id]');
-    if (!row) return;
-    selectReferrer({
-      id: row.getAttribute('data-ref-id'),
-      name: row.getAttribute('data-ref-name'),
-      phone: row.getAttribute('data-ref-phone') || ''
-    });
-  });
-
+  npReferralCtrl.wire(updateModalSaveState);
   $('#np-save')?.addEventListener('click', saveNewPatientModal);
-}
-
-function clearSelectedReferrer() {
-  state.selectedReferrer = null;
-  const searchEl = $('#np-referrer-search');
-  const resultsEl = $('#np-referrer-results');
-  const selectedEl = $('#np-referrer-selected');
-  if (searchEl) {
-    searchEl.value = '';
-    searchEl.classList.remove('hidden');
-  }
-  if (resultsEl) resultsEl.innerHTML = '';
-  if (selectedEl) selectedEl.classList.add('hidden');
-}
-
-function selectReferrer(refPatient) {
-  state.selectedReferrer = {
-    id: refPatient.id,
-    name: toTitleCase(refPatient.name),
-    phone: refPatient.phone || ''
-  };
-  const searchEl = $('#np-referrer-search');
-  const resultsEl = $('#np-referrer-results');
-  const selectedEl = $('#np-referrer-selected');
-  const labelEl = $('#np-referrer-label');
-
-  if (searchEl) searchEl.classList.add('hidden');
-  if (resultsEl) resultsEl.innerHTML = '';
-  if (labelEl) {
-    labelEl.textContent = state.selectedReferrer.phone
-      ? `${state.selectedReferrer.name} (${state.selectedReferrer.phone})`
-      : state.selectedReferrer.name;
-  }
-  if (selectedEl) selectedEl.classList.remove('hidden');
-}
-
-function syncReferrerField() {
-  const refVal = $('#np-referral')?.value || '';
-  const wrap = $('#np-referrer-wrap');
-  if (!wrap) return;
-  if (refVal === 'Referral') {
-    wrap.classList.remove('hidden');
-  } else {
-    wrap.classList.add('hidden');
-    clearSelectedReferrer();
-  }
-}
-
-async function runReferrerSearch(q) {
-  const resultsEl = $('#np-referrer-results');
-  if (!resultsEl) return;
-  try {
-    const byName = await searchByName(state.clinicId, q, 8);
-    const byPhone = /^[0-9+ -]{4,}$/.test(q) ? await searchByPhone(state.clinicId, q) : [];
-    const merged = mergeUnique(byName, byPhone);
-    if (merged.length === 0) {
-      resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-ink-faint">No matching patient</div>`;
-      return;
-    }
-    resultsEl.innerHTML = merged
-      .map((p) => `
-        <div data-ref-id="${esc(p.id)}" data-ref-name="${esc(p.name)}" data-ref-phone="${esc(p.phone || '')}"
-          class="px-3 py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
-          <div class="text-[13px] font-bold text-ink">${esc(p.name)}</div>
-          ${p.phone ? `<div class="text-[11.5px] text-ink-mute">${esc(p.phone)}</div>` : ''}
-        </div>`
-      )
-      .join('');
-  } catch {
-    resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-red-500">Search failed</div>`;
-  }
 }
 
 function updateToggles() {
@@ -616,7 +516,7 @@ async function save() {
   const payload = {
     clinicId: state.clinicId,
     patientId: state.patient.id,
-    patientName: toTitleCase(state.patient.name), // FORCE TITLE CASE HERE
+    patientName: toTitleCase(state.patient.name),
     patientPhone: state.patient.phone || '',
     date: state.dateISO,
     slot: state.slot,
@@ -652,7 +552,6 @@ function openPatientModal() {
   const npAgeUnit = $('#np-age-unit');
   const npSex = $('#np-sex');
   const npAddress = $('#np-address');
-  const npReferral = $('#np-referral');
   const npSave = $('#np-save');
 
   state.creatingPatient = false;
@@ -662,9 +561,7 @@ function openPatientModal() {
   if (npAgeUnit) npAgeUnit.value = 'years';
   if (npSex) npSex.value = 'Male';
   if (npAddress) npAddress.value = '';
-  if (npReferral) npReferral.value = '';
-  clearSelectedReferrer();
-  syncReferrerField();
+  npReferralCtrl.reset('');
   if (npSave) {
     npSave.textContent = 'Create Patient';
     updateModalSaveState();
@@ -689,7 +586,7 @@ function closePatientModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
-  clearSelectedReferrer();
+  npReferralCtrl.reset('');
   state.creatingPatient = false;
 }
 
@@ -710,7 +607,6 @@ async function saveNewPatientModal() {
   const ageUnitEl = $('#np-age-unit');
   const sexEl = $('#np-sex');
   const addressEl = $('#np-address');
-  const referralEl = $('#np-referral');
   const saveBtn = $('#np-save');
 
   if (!nameEl || !phoneEl) return;
@@ -740,7 +636,6 @@ async function saveNewPatientModal() {
         return;
       }
     } else {
-      // Check by name (exact match)
       const existingByName = await searchByName(state.clinicId, name, 1);
       if (existingByName.length > 0 && existingByName[0].name.toLowerCase() === name.toLowerCase()) {
         const match = existingByName[0];
@@ -759,34 +654,26 @@ async function saveNewPatientModal() {
     console.warn('Duplicate check failed', err);
   }
 
-  let finalAge = ageEl ? ageEl.value : '';
-  const unit = ageUnitEl ? ageUnitEl.value : 'years';
-  if (finalAge !== '') {
-    finalAge = Number(finalAge);
-    if (unit === 'months') finalAge = Math.round((finalAge / 12) * 10) / 10;
-    if (unit === 'days') finalAge = Math.round((finalAge / 365) * 100) / 100;
-  }
+  const finalAge = normalizeAgeForSave(
+    ageEl ? ageEl.value : '',
+    ageUnitEl ? ageUnitEl.value : 'years'
+  );
+  const referralData = npReferralCtrl.getReferralPayload();
 
   if (saveBtn) {
     saveBtn.textContent = 'Creating...';
     saveBtn.disabled = true;
   }
 
-  const referral = referralEl ? referralEl.value : '';
-  const isReferral = referral === 'Referral';
-
   try {
-    // Note: 'createPatient' now handles Title Case internally
     const id = await createPatient({
       clinicId: state.clinicId,
-      name: name,
-      phone: phone,
-      age: finalAge !== '' ? finalAge : null,
+      name,
+      phone,
+      age: finalAge,
       sex: sexEl ? sexEl.value : '',
       address: addressEl ? addressEl.value.trim() : '',
-      referral,
-      referredByPatientId: isReferral && state.selectedReferrer ? state.selectedReferrer.id : '',
-      referredByPatientName: isReferral && state.selectedReferrer ? state.selectedReferrer.name : ''
+      ...referralData
     });
 
     showToast('Patient added', 'success');

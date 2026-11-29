@@ -10,17 +10,11 @@ import { listForPatient as listApptsForPatient } from './appointments.js';
 import { listForPatient as listFollowupsForPatient } from './followups.js';
 import { openBillingDrawer } from './lib/billing-drawer.js';
 import { todayISO, fmtDate, fmtSlot, fmtRelative } from './date-utils.js';
+import { createReferralController, normalizeAgeForSave } from './lib/patient-details.js';
 import { showToast } from './lib/toast.js';
 import { openWhatsApp } from './lib/whatsapp.js';
 
 const $ = (sel) => document.querySelector(sel);
-
-function toTitleCase(str) {
-  if (!str) return '';
-  return String(str).trim().replace(/\s+/g, ' ').replace(/\S+/g, (w) =>
-    w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-  );
-}
 
 const state = {
   patientId: null,
@@ -28,8 +22,7 @@ const state = {
   patient: null,
   appointments: [],
   followups: [],
-  allPatients: [],      // for merge & referrer search
-  selectedReferrer: null,
+  allPatients: [],      // for merge search
   mergeAbsorb: null,
   mergeCandidates: [],
   merging: false,
@@ -37,6 +30,11 @@ const state = {
   loading: true,
   saving: false
 };
+
+const epReferralCtrl = createReferralController('ep', {
+  getClinicId: () => state.clinicId,
+  getExcludePatientId: () => state.patientId
+});
 
 // ---------- entry ----------
 export async function startPatientView() {
@@ -65,18 +63,6 @@ export async function startPatientView() {
   wireAdminActions();
   wireMergeModal();
   wireDeleteModal();
-}
-
-async function ensureAllPatientsLoaded() {
-  if (state.allPatients.length > 0) return state.allPatients;
-  const { collection, query, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-  const { db } = await import('./lib/firebase-init.js');
-  const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
-  const snap = await getDocs(q);
-  state.allPatients = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((p) => p.deleted !== true);
-  return state.allPatients;
 }
 
 // ---------- data ----------
@@ -263,96 +249,12 @@ function renderError(msg) {
 }
 
 // ---------- edit patient modal ----------
-function clearEditReferrer() {
-  state.selectedReferrer = null;
-  const searchEl = $('#ep-referrer-search');
-  const resultsEl = $('#ep-referrer-results');
-  const selectedEl = $('#ep-referrer-selected');
-  if (searchEl) {
-    searchEl.value = '';
-    searchEl.classList.remove('hidden');
-  }
-  if (resultsEl) resultsEl.innerHTML = '';
-  if (selectedEl) selectedEl.classList.add('hidden');
-}
-
-function selectEditReferrer(refPatient) {
-  state.selectedReferrer = {
-    id: refPatient.id,
-    name: toTitleCase(refPatient.name),
-    phone: refPatient.phone || ''
-  };
-  const searchEl = $('#ep-referrer-search');
-  const resultsEl = $('#ep-referrer-results');
-  const selectedEl = $('#ep-referrer-selected');
-  const labelEl = $('#ep-referrer-label');
-
-  if (searchEl) searchEl.classList.add('hidden');
-  if (resultsEl) resultsEl.innerHTML = '';
-  if (labelEl) {
-    labelEl.textContent = state.selectedReferrer.phone
-      ? `${state.selectedReferrer.name} (${state.selectedReferrer.phone})`
-      : state.selectedReferrer.name;
-  }
-  if (selectedEl) selectedEl.classList.remove('hidden');
-}
-
-function syncEditReferrerField() {
-  const refVal = $('#ep-referral')?.value || '';
-  const wrap = $('#ep-referrer-wrap');
-  if (!wrap) return;
-  if (refVal === 'Referral') {
-    wrap.classList.remove('hidden');
-  } else {
-    wrap.classList.add('hidden');
-    clearEditReferrer();
-  }
-}
-
-async function runEditReferrerSearch(q) {
-  const resultsEl = $('#ep-referrer-results');
-  if (!resultsEl) return;
-
-  try {
-    const all = await ensureAllPatientsLoaded();
-    const queryStr = (q || '').trim().toLowerCase();
-    const matches = all
-      .filter((p) => {
-        if (p.id === state.patientId) return false;
-        if (!queryStr) return true;
-        return (
-          String(p.name || '').toLowerCase().includes(queryStr) ||
-          String(p.phone || '').includes(queryStr)
-        );
-      })
-      .slice(0, 10);
-
-    if (matches.length === 0) {
-      resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-ink-faint">No matching patient</div>`;
-      return;
-    }
-
-    resultsEl.innerHTML = matches
-      .map((p) => `
-        <div data-ep-ref-id="${esc(p.id)}" data-ep-ref-name="${esc(p.name || '')}" data-ep-ref-phone="${esc(p.phone || '')}"
-          class="px-3 py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
-          <div class="text-[13px] font-bold text-ink">${esc(p.name || '')}</div>
-          ${p.phone ? `<div class="text-[11.5px] text-ink-mute">${esc(p.phone)}</div>` : ''}
-        </div>`
-      )
-      .join('');
-  } catch {
-    resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-red-500">Search failed</div>`;
-  }
-}
-
 function openEditModal() {
   const p = state.patient;
 
   $('#ep-name').value = p.name || '';
   $('#ep-phone').value = p.phone || '';
   $('#ep-sex').value = p.sex || 'Male';
-  $('#ep-referral').value = p.referral || '';
   $('#ep-address').value = p.address || '';
 
   if (p.age !== null && p.age !== undefined && p.age !== '') {
@@ -363,15 +265,12 @@ function openEditModal() {
     $('#ep-age-unit').value = 'years';
   }
 
-  clearEditReferrer();
-  syncEditReferrerField();
-  if (p.referral === 'Referral' && p.referredByPatientName) {
-    selectEditReferrer({
-      id: p.referredByPatientId || '',
-      name: p.referredByPatientName,
-      phone: ''
-    });
-  }
+  epReferralCtrl.reset(
+    p.referral || '',
+    p.referredByPatientName
+      ? { id: p.referredByPatientId || '', name: p.referredByPatientName, phone: '' }
+      : null
+  );
 
   $('#ep-backdrop').classList.remove('hidden');
   $('#ep-modal').classList.remove('hidden');
@@ -385,7 +284,7 @@ function closeEditModal() {
   $('#ep-backdrop').classList.add('hidden');
   $('#ep-modal').classList.add('hidden');
   $('#ep-modal').classList.remove('flex');
-  clearEditReferrer();
+  epReferralCtrl.reset('');
 }
 
 function updateSaveState() {
@@ -406,27 +305,16 @@ async function savePatient() {
   btn.textContent = 'Saving...';
   updateSaveState();
 
-  let finalAge = $('#ep-age').value;
-  const unit = $('#ep-age-unit').value;
-
-  if (finalAge !== '') {
-    finalAge = Number(finalAge);
-    if (unit === 'months') finalAge = Math.round((finalAge / 12) * 10) / 10;
-    if (unit === 'days') finalAge = Math.round((finalAge / 365) * 100) / 100;
-  }
-
-  const referral = $('#ep-referral').value;
-  const isReferral = referral === 'Referral';
+  const finalAge = normalizeAgeForSave($('#ep-age').value, $('#ep-age-unit').value);
+  const referralData = epReferralCtrl.getReferralPayload();
 
   const changes = {
     name,
     phone,
-    age: finalAge !== '' ? finalAge : null,
+    age: finalAge,
     sex: $('#ep-sex').value,
     address: $('#ep-address').value,
-    referral,
-    referredByPatientId: isReferral && state.selectedReferrer ? state.selectedReferrer.id : '',
-    referredByPatientName: isReferral && state.selectedReferrer ? state.selectedReferrer.name : ''
+    ...referralData
   };
 
   try {
@@ -473,42 +361,12 @@ function wireEditModal() {
     });
   }
 
-  ['#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address', '#ep-referral'].forEach((sel) => {
+  ['#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address'].forEach((sel) => {
     const el = $(sel);
     if (el) el.addEventListener('input', updateSaveState);
   });
 
-  $('#ep-referral')?.addEventListener('change', () => {
-    syncEditReferrerField();
-    updateSaveState();
-  });
-
-  $('#ep-referrer-clear')?.addEventListener('click', () => {
-    clearEditReferrer();
-    updateSaveState();
-  });
-
-  let refTimer = null;
-  $('#ep-referrer-search')?.addEventListener('input', (e) => {
-    clearTimeout(refTimer);
-    const q = e.target.value.trim();
-    refTimer = setTimeout(() => runEditReferrerSearch(q), 200);
-  });
-
-  $('#ep-referrer-search')?.addEventListener('focus', (e) => {
-    if (!state.selectedReferrer) runEditReferrerSearch(e.target.value.trim());
-  });
-
-  $('#ep-referrer-results')?.addEventListener('click', (e) => {
-    const row = e.target.closest('[data-ep-ref-id]');
-    if (!row) return;
-    selectEditReferrer({
-      id: row.getAttribute('data-ep-ref-id'),
-      name: row.getAttribute('data-ep-ref-name'),
-      phone: row.getAttribute('data-ep-ref-phone') || ''
-    });
-    updateSaveState();
-  });
+  epReferralCtrl.wire(updateSaveState);
 
   const saveBtn = $('#ep-save');
   if (saveBtn) saveBtn.addEventListener('click', savePatient);
@@ -537,7 +395,13 @@ function wireAdminActions() {
 async function openMergeModal() {
   if (state.allPatients.length === 0) {
     try {
-      await ensureAllPatientsLoaded();
+      const { collection, query, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+      const { db } = await import('./lib/firebase-init.js');
+      const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
+      const snap = await getDocs(q);
+      state.allPatients = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((p) => p.deleted !== true);
     } catch (err) {
       showToast('Could not load patients for merge', 'error');
       return;

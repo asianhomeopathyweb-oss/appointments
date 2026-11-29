@@ -116,6 +116,18 @@ import AppLayout from '../layouts/AppLayout.astro';
           <option value="Referral">Referral</option>
           <option value="Direct">Direct</option>
         </select>
+
+        <!-- Referring Patient Picker (shown when Referral is selected) -->
+        <div id="np-referrer-wrap" class="hidden mt-3 p-3 rounded-xl border border-hairline bg-surface-hover/40 space-y-2">
+          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Patient)</label>
+          <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
+            class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          <div id="np-referrer-results" class="rounded-xl border border-hairline bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
+          <div id="np-referrer-selected" class="hidden flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-hairline text-[12.5px]">
+            <span id="np-referrer-label" class="font-semibold text-ink truncate">—</span>
+            <button id="np-referrer-clear" type="button" class="text-[11px] font-bold text-accent hover:underline ml-2 shrink-0">Clear</button>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -208,6 +220,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
     import { getActiveClinicId } from '../js/lib/clinic-context.js';
     import { create as createPatient, findExact, mergePatients } from '../js/patients.js';
+    import { createReferralController, normalizeAgeForSave } from '../js/lib/patient-details.js';
     import { showToast } from '../js/lib/toast.js';
     import { collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
     import { db } from '../js/lib/firebase-init.js';
@@ -219,11 +232,15 @@ import AppLayout from '../layouts/AppLayout.astro';
       displayedCount: 50,
       saving: false,
       // Merge modal state
-      mergeKeep: null,     // { id, name, phone } — patient A (kept)
-      mergeAbsorb: null,   // { id, name, phone } — patient B (absorbed)
+      mergeKeep: null,
+      mergeAbsorb: null,
       mergeCandidates: [],
       merging: false
     };
+
+    const npReferralCtrl = createReferralController('np', {
+      getClinicId: () => state.clinicId
+    });
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -303,7 +320,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         el.addEventListener('click', (e) => {
           e.stopPropagation();
           const pid = el.getAttribute('data-merge-id');
-          const p = state.allPatients.find(x => x.id === pid);
+          const p = state.allPatients.find((x) => x.id === pid);
           if (p) openMergeModal(p);
         });
       });
@@ -323,8 +340,8 @@ import AppLayout from '../layouts/AppLayout.astro';
         const snap = await getDocs(q);
         
         state.allPatients = snap.docs
-          .map(d => ({ id: d.id, ...d.data() }))
-          .filter(p => p.deleted !== true)
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((p) => p.deleted !== true)
           .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
           
         state.filtered = state.allPatients;
@@ -338,7 +355,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     function runSearch(q) {
       const lowerQ = q.toLowerCase();
-      state.filtered = state.allPatients.filter(p => {
+      state.filtered = state.allPatients.filter((p) => {
         const nameMatch = (p.name || '').toLowerCase().includes(lowerQ);
         const phoneMatch = (p.phone || '').includes(lowerQ);
         return nameMatch || phoneMatch;
@@ -389,7 +406,6 @@ import AppLayout from '../layouts/AppLayout.astro';
       const ageUnit = document.getElementById('np-age-unit');
       const sex = document.getElementById('np-sex');
       const address = document.getElementById('np-address');
-      const referral = document.getElementById('np-referral');
       const saveBtn = document.getElementById('np-save');
 
       if (name) name.value = '';
@@ -398,7 +414,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       if (ageUnit) ageUnit.value = 'years';
       if (sex) sex.value = 'Male';
       if (address) address.value = '';
-      if (referral) referral.value = 'Google';
+      npReferralCtrl.reset('Google');
       if (saveBtn) saveBtn.disabled = true;
 
       if (backdrop) backdrop.classList.remove('hidden');
@@ -418,6 +434,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         modal.classList.add('hidden');
         modal.classList.remove('flex');
       }
+      npReferralCtrl.reset('Google');
     }
 
     function updateSaveState() {
@@ -437,7 +454,6 @@ import AppLayout from '../layouts/AppLayout.astro';
       const ageUnitEl = document.getElementById('np-age-unit');
       const sexEl = document.getElementById('np-sex');
       const addressEl = document.getElementById('np-address');
-      const referralEl = document.getElementById('np-referral');
       const saveBtn = document.getElementById('np-save');
 
       if (!nameEl || !phoneEl) return;
@@ -446,13 +462,11 @@ import AppLayout from '../layouts/AppLayout.astro';
       const phone = phoneEl.value.trim();
       if (!name || !phone) return;
 
-      let finalAge = ageEl ? ageEl.value : '';
-      const unit = ageUnitEl ? ageUnitEl.value : 'years';
-      if (finalAge) {
-        finalAge = Number(finalAge);
-        if (unit === 'months') finalAge = Math.round(finalAge / 12);
-        if (unit === 'days') finalAge = Math.round(finalAge / 365);
-      }
+      const finalAge = normalizeAgeForSave(
+        ageEl ? ageEl.value : '',
+        ageUnitEl ? ageUnitEl.value : 'years'
+      );
+      const referralData = npReferralCtrl.getReferralPayload();
 
       try {
         const existing = await findExact(state.clinicId, name.toLowerCase());
@@ -479,12 +493,12 @@ import AppLayout from '../layouts/AppLayout.astro';
       try {
         const id = await createPatient({
           clinicId: state.clinicId,
-          name: name,
-          phone: phone,
-          age: finalAge || null,
+          name,
+          phone,
+          age: finalAge,
           sex: sexEl ? sexEl.value : '',
           address: addressEl ? addressEl.value.trim() : '',
-          referral: referralEl ? referralEl.value : ''
+          ...referralData
         });
         showToast('Patient added');
         setTimeout(() => { location.href = `/patient?id=${encodeURIComponent(id)}`; }, 400);
@@ -525,6 +539,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         });
       }
       if (npPhone) npPhone.addEventListener('input', updateSaveState);
+      npReferralCtrl.wire(updateSaveState);
       
       if (npSave) npSave.addEventListener('click', saveNew);
     }
@@ -613,7 +628,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       const query = (q || '').trim().toLowerCase();
       const keepId = state.mergeKeep ? state.mergeKeep.id : null;
 
-      state.mergeCandidates = state.allPatients.filter(p => {
+      state.mergeCandidates = state.allPatients.filter((p) => {
         if (p.id === keepId) return false;
         if (!query) return true;
         return (p.name || '').toLowerCase().includes(query)
@@ -626,7 +641,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
-      list.innerHTML = state.mergeCandidates.map(p => `
+      list.innerHTML = state.mergeCandidates.map((p) => `
         <button type="button" data-absorb-id="${esc(p.id)}"
           class="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-surface-hover transition-colors">
           <div class="w-8 h-8 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[12px] shrink-0">
@@ -641,10 +656,10 @@ import AppLayout from '../layouts/AppLayout.astro';
 
       list.classList.remove('hidden');
 
-      list.querySelectorAll('[data-absorb-id]').forEach(btn => {
+      list.querySelectorAll('[data-absorb-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-absorb-id');
-          const picked = state.mergeCandidates.find(x => x.id === id);
+          const picked = state.mergeCandidates.find((x) => x.id === id);
           if (picked) selectAbsorb(picked);
         });
       });
@@ -727,7 +742,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       } catch (err) {
         console.error('[merge] failed', err);
         showToast(err.message || 'Merge failed', 'error');
-        state.        merging = false;
+        state.merging = false;
         if (executeBtn) {
           executeBtn.textContent = 'Merge and Delete Duplicate';
           updateMergeExecuteState();

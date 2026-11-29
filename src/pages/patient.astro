@@ -157,6 +157,18 @@ import AppLayout from '../layouts/AppLayout.astro';
           <option value="Referral">Referral</option>
           <option value="Direct">Direct</option>
         </select>
+
+        <!-- Referring Patient Picker (shown when Referral is selected) -->
+        <div id="ep-referrer-wrap" class="hidden mt-3 p-3 rounded-xl border border-hairline bg-surface-hover/40 space-y-2">
+          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Patient)</label>
+          <input id="ep-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
+            class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          <div id="ep-referrer-results" class="rounded-xl border border-hairline bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
+          <div id="ep-referrer-selected" class="hidden flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-hairline text-[12.5px]">
+            <span id="ep-referrer-label" class="font-semibold text-ink truncate">—</span>
+            <button id="ep-referrer-clear" type="button" class="text-[11px] font-bold text-accent hover:underline ml-2 shrink-0">Clear</button>
+          </div>
+        </div>
       </div>
 
     </div>

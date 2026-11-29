@@ -33,9 +33,11 @@ const state = {
   slots: [],
   existingBySlot: {},
   patient: null,
+  selectedReferrer: null,
   type: 'followup',
   mode: 'visit',
   saving: false,
+  creatingPatient: false,
   weekStart: todayISO()
 };
 
@@ -224,12 +226,15 @@ function renderSlotGrid() {
       
       const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
 
-      const occ = await checkSlotOccupancy({
-        clinicId: state.clinicId,
-        dateISO: state.dateISO,
-        slot: slot,
-        durationSlots: duration
-      });
+      let occ = { count: 0, conflict: null };
+      try {
+        occ = await checkSlotOccupancy({
+          clinicId: state.clinicId,
+          dateISO: state.dateISO,
+          slot: slot,
+          durationSlots: duration
+        });
+      } catch {}
 
       if (occ.count > 0) {
         const who = occ.conflict?.patientName || 'another patient';
@@ -390,6 +395,10 @@ function wireEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if ($('#np-modal') && !$('#np-modal').classList.contains('hidden')) {
+        closePatientModal();
+        return;
+      }
       state.slot = null;
       renderSlotGrid();
       renderSummary();
@@ -405,6 +414,119 @@ function wireEvents() {
   const saveBtnDesktop = $('#book-save-desktop');
   if (saveBtnDesktop) saveBtnDesktop.addEventListener('click', save);
   if (cancelBtn) cancelBtn.addEventListener('click', () => history.back());
+
+  // Patient modal listeners
+  $('#np-close')?.addEventListener('click', closePatientModal);
+  $('#np-cancel')?.addEventListener('click', closePatientModal);
+  $('#np-backdrop')?.addEventListener('click', closePatientModal);
+  $('#np-name')?.addEventListener('input', (e) => {
+    const v = e.target.value;
+    const next = v.replace(/(^|\s)([a-z])/g, (m, pre, ch) => pre + ch.toUpperCase());
+    if (next !== v) {
+      const pos = e.target.selectionStart;
+      e.target.value = next;
+      try { e.target.setSelectionRange(pos, pos); } catch {}
+    }
+    updateModalSaveState();
+  });
+  $('#np-phone')?.addEventListener('input', updateModalSaveState);
+  $('#np-referral')?.addEventListener('change', syncReferrerField);
+  $('#np-referrer-clear')?.addEventListener('click', clearSelectedReferrer);
+
+  let refTimer = null;
+  $('#np-referrer-search')?.addEventListener('input', (e) => {
+    clearTimeout(refTimer);
+    const q = e.target.value.trim();
+    if (q.length < 2) {
+      const resEl = $('#np-referrer-results');
+      if (resEl) resEl.innerHTML = '';
+      return;
+    }
+    refTimer = setTimeout(() => runReferrerSearch(q), 250);
+  });
+
+  $('#np-referrer-results')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-ref-id]');
+    if (!row) return;
+    selectReferrer({
+      id: row.getAttribute('data-ref-id'),
+      name: row.getAttribute('data-ref-name'),
+      phone: row.getAttribute('data-ref-phone') || ''
+    });
+  });
+
+  $('#np-save')?.addEventListener('click', saveNewPatientModal);
+}
+
+function clearSelectedReferrer() {
+  state.selectedReferrer = null;
+  const searchEl = $('#np-referrer-search');
+  const resultsEl = $('#np-referrer-results');
+  const selectedEl = $('#np-referrer-selected');
+  if (searchEl) {
+    searchEl.value = '';
+    searchEl.classList.remove('hidden');
+  }
+  if (resultsEl) resultsEl.innerHTML = '';
+  if (selectedEl) selectedEl.classList.add('hidden');
+}
+
+function selectReferrer(refPatient) {
+  state.selectedReferrer = {
+    id: refPatient.id,
+    name: toTitleCase(refPatient.name),
+    phone: refPatient.phone || ''
+  };
+  const searchEl = $('#np-referrer-search');
+  const resultsEl = $('#np-referrer-results');
+  const selectedEl = $('#np-referrer-selected');
+  const labelEl = $('#np-referrer-label');
+
+  if (searchEl) searchEl.classList.add('hidden');
+  if (resultsEl) resultsEl.innerHTML = '';
+  if (labelEl) {
+    labelEl.textContent = state.selectedReferrer.phone
+      ? `${state.selectedReferrer.name} (${state.selectedReferrer.phone})`
+      : state.selectedReferrer.name;
+  }
+  if (selectedEl) selectedEl.classList.remove('hidden');
+}
+
+function syncReferrerField() {
+  const refVal = $('#np-referral')?.value || '';
+  const wrap = $('#np-referrer-wrap');
+  if (!wrap) return;
+  if (refVal === 'Referral') {
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+    clearSelectedReferrer();
+  }
+}
+
+async function runReferrerSearch(q) {
+  const resultsEl = $('#np-referrer-results');
+  if (!resultsEl) return;
+  try {
+    const byName = await searchByName(state.clinicId, q, 8);
+    const byPhone = /^[0-9+ -]{4,}$/.test(q) ? await searchByPhone(state.clinicId, q) : [];
+    const merged = mergeUnique(byName, byPhone);
+    if (merged.length === 0) {
+      resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-ink-faint">No matching patient</div>`;
+      return;
+    }
+    resultsEl.innerHTML = merged
+      .map((p) => `
+        <div data-ref-id="${esc(p.id)}" data-ref-name="${esc(p.name)}" data-ref-phone="${esc(p.phone || '')}"
+          class="px-3 py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
+          <div class="text-[13px] font-bold text-ink">${esc(p.name)}</div>
+          ${p.phone ? `<div class="text-[11.5px] text-ink-mute">${esc(p.phone)}</div>` : ''}
+        </div>`
+      )
+      .join('');
+  } catch {
+    resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-red-500">Search failed</div>`;
+  }
 }
 
 function updateToggles() {
@@ -533,6 +655,7 @@ function openPatientModal() {
   const npReferral = $('#np-referral');
   const npSave = $('#np-save');
 
+  state.creatingPatient = false;
   if (npName) npName.value = $('#patient-search') ? $('#patient-search').value : '';
   if (npPhone) npPhone.value = '';
   if (npAge) npAge.value = '';
@@ -540,7 +663,12 @@ function openPatientModal() {
   if (npSex) npSex.value = 'Male';
   if (npAddress) npAddress.value = '';
   if (npReferral) npReferral.value = '';
-  if (npSave) npSave.disabled = !npName.value.trim();
+  clearSelectedReferrer();
+  syncReferrerField();
+  if (npSave) {
+    npSave.textContent = 'Create Patient';
+    updateModalSaveState();
+  }
 
   const backdrop = $('#np-backdrop');
   const modal = $('#np-modal');
@@ -561,6 +689,8 @@ function closePatientModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
+  clearSelectedReferrer();
+  state.creatingPatient = false;
 }
 
 function updateModalSaveState() {
@@ -568,10 +698,12 @@ function updateModalSaveState() {
   const phone = $('#np-phone');
   const saveBtn = $('#np-save');
   if (!name || !phone || !saveBtn) return;
-  saveBtn.disabled = !name.value.trim() || !phone.value.trim();
+  saveBtn.disabled = !name.value.trim() || !phone.value.trim() || state.creatingPatient;
 }
 
 async function saveNewPatientModal() {
+  if (state.creatingPatient) return;
+
   const nameEl = $('#np-name');
   const phoneEl = $('#np-phone');
   const ageEl = $('#np-age');
@@ -587,6 +719,12 @@ async function saveNewPatientModal() {
   const phone = phoneEl.value.trim();
   if (!name || !phone) return;
 
+  state.creatingPatient = true;
+  if (saveBtn) {
+    saveBtn.textContent = 'Checking...';
+    saveBtn.disabled = true;
+  }
+
   // DUPLICATE CHECK
   try {
     const existingByPhone = await searchByPhone(state.clinicId, phone);
@@ -596,10 +734,9 @@ async function saveNewPatientModal() {
         `A patient with this phone number already exists: ${match.name}. Are you sure you want to create a duplicate?`
       );
       if (!proceed) {
-        if (saveBtn) {
-          saveBtn.textContent = 'Create Patient';
-          updateModalSaveState();
-        }
+        state.creatingPatient = false;
+        if (saveBtn) saveBtn.textContent = 'Create Patient';
+        updateModalSaveState();
         return;
       }
     } else {
@@ -611,10 +748,9 @@ async function saveNewPatientModal() {
           `A patient with this exact name already exists: ${match.name} (${match.phone || 'No phone'}). Are you sure you want to create a duplicate?`
         );
         if (!proceed) {
-          if (saveBtn) {
-            saveBtn.textContent = 'Create Patient';
-            updateModalSaveState();
-          }
+          state.creatingPatient = false;
+          if (saveBtn) saveBtn.textContent = 'Create Patient';
+          updateModalSaveState();
           return;
         }
       }
@@ -625,10 +761,10 @@ async function saveNewPatientModal() {
 
   let finalAge = ageEl ? ageEl.value : '';
   const unit = ageUnitEl ? ageUnitEl.value : 'years';
-  if (finalAge) {
+  if (finalAge !== '') {
     finalAge = Number(finalAge);
-    if (unit === 'months') finalAge = Math.round(finalAge / 12);
-    if (unit === 'days') finalAge = Math.round(finalAge / 365);
+    if (unit === 'months') finalAge = Math.round((finalAge / 12) * 10) / 10;
+    if (unit === 'days') finalAge = Math.round((finalAge / 365) * 100) / 100;
   }
 
   if (saveBtn) {
@@ -636,44 +772,34 @@ async function saveNewPatientModal() {
     saveBtn.disabled = true;
   }
 
+  const referral = referralEl ? referralEl.value : '';
+  const isReferral = referral === 'Referral';
+
   try {
     // Note: 'createPatient' now handles Title Case internally
     const id = await createPatient({
       clinicId: state.clinicId,
       name: name,
       phone: phone,
-      age: finalAge || null,
+      age: finalAge !== '' ? finalAge : null,
       sex: sexEl ? sexEl.value : '',
       address: addressEl ? addressEl.value.trim() : '',
-      referral: referralEl ? referralEl.value : ''
+      referral,
+      referredByPatientId: isReferral && state.selectedReferrer ? state.selectedReferrer.id : '',
+      referredByPatientName: isReferral && state.selectedReferrer ? state.selectedReferrer.name : ''
     });
 
     showToast('Patient added', 'success');
 
+    state.creatingPatient = false;
     await selectPatient({ id, name, phone });
     closePatientModal();
   } catch (err) {
     showToast('Could not add patient', 'error');
+    state.creatingPatient = false;
     if (saveBtn) {
       saveBtn.textContent = 'Create Patient';
       updateModalSaveState();
     }
   }
 }
-
-// Attach modal listeners once
-document.getElementById('np-close')?.addEventListener('click', closePatientModal);
-document.getElementById('np-cancel')?.addEventListener('click', closePatientModal);
-document.getElementById('np-backdrop')?.addEventListener('click', closePatientModal);
-document.getElementById('np-name')?.addEventListener('input', (e) => {
-  const v = e.target.value;
-  const next = v.replace(/(^|\s)([a-z])/g, (m, pre, ch) => pre + ch.toUpperCase());
-  if (next !== v) {
-    const pos = e.target.selectionStart;
-    e.target.value = next;
-    try { e.target.setSelectionRange(pos, pos); } catch {}
-  }
-  updateModalSaveState();
-});
-document.getElementById('np-phone')?.addEventListener('input', updateModalSaveState);
-document.getElementById('np-save')?.addEventListener('click', saveNewPatientModal);

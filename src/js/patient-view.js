@@ -15,13 +15,21 @@ import { openWhatsApp } from './lib/whatsapp.js';
 
 const $ = (sel) => document.querySelector(sel);
 
+function toTitleCase(str) {
+  if (!str) return '';
+  return String(str).trim().replace(/\s+/g, ' ').replace(/\S+/g, (w) =>
+    w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+  );
+}
+
 const state = {
   patientId: null,
   clinicId: null,
   patient: null,
   appointments: [],
   followups: [],
-  allPatients: [],      // for merge search
+  allPatients: [],      // for merge & referrer search
+  selectedReferrer: null,
   mergeAbsorb: null,
   mergeCandidates: [],
   merging: false,
@@ -45,7 +53,10 @@ export async function startPatientView() {
     renderError('Could not load patient.');
     return;
   }
-  if (!state.patient) { renderError('Patient not found.'); return; }
+  if (!state.patient || state.patient.deleted === true) {
+    renderError('Patient not found.');
+    return;
+  }
 
   renderHeader();
   await loadHistory();
@@ -54,6 +65,18 @@ export async function startPatientView() {
   wireAdminActions();
   wireMergeModal();
   wireDeleteModal();
+}
+
+async function ensureAllPatientsLoaded() {
+  if (state.allPatients.length > 0) return state.allPatients;
+  const { collection, query, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+  const { db } = await import('./lib/firebase-init.js');
+  const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
+  const snap = await getDocs(q);
+  state.allPatients = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((p) => p.deleted !== true);
+  return state.allPatients;
 }
 
 // ---------- data ----------
@@ -193,7 +216,7 @@ function apptRow(a) {
         <div class="text-[11px] text-ink-faint tnum">${esc(fmtSlot(a.slot))}</div>
       </div>
       <div class="flex-1 min-w-0">
-<div class="text-[13.5px] font-medium ${nameStyle} truncate">${esc(meta.join(' · '))}</div>
+        <div class="text-[13.5px] font-medium ${nameStyle} truncate">${esc(meta.join(' · '))}</div>
       </div>
       <div class="shrink-0">${dot}</div>
     </div>`;
@@ -236,27 +259,120 @@ function setText(sel, value) {
 
 function renderError(msg) {
   const root = $('#pt-sections');
-  if (root) root.innerHTML = `<div class="p-8 text-center text-[14px] text-ink-mute">${msg}</div>`;
+  if (root) root.innerHTML = `<div class="p-8 text-center text-[14px] text-ink-mute">${esc(msg)}</div>`;
 }
 
 // ---------- edit patient modal ----------
+function clearEditReferrer() {
+  state.selectedReferrer = null;
+  const searchEl = $('#ep-referrer-search');
+  const resultsEl = $('#ep-referrer-results');
+  const selectedEl = $('#ep-referrer-selected');
+  if (searchEl) {
+    searchEl.value = '';
+    searchEl.classList.remove('hidden');
+  }
+  if (resultsEl) resultsEl.innerHTML = '';
+  if (selectedEl) selectedEl.classList.add('hidden');
+}
+
+function selectEditReferrer(refPatient) {
+  state.selectedReferrer = {
+    id: refPatient.id,
+    name: toTitleCase(refPatient.name),
+    phone: refPatient.phone || ''
+  };
+  const searchEl = $('#ep-referrer-search');
+  const resultsEl = $('#ep-referrer-results');
+  const selectedEl = $('#ep-referrer-selected');
+  const labelEl = $('#ep-referrer-label');
+
+  if (searchEl) searchEl.classList.add('hidden');
+  if (resultsEl) resultsEl.innerHTML = '';
+  if (labelEl) {
+    labelEl.textContent = state.selectedReferrer.phone
+      ? `${state.selectedReferrer.name} (${state.selectedReferrer.phone})`
+      : state.selectedReferrer.name;
+  }
+  if (selectedEl) selectedEl.classList.remove('hidden');
+}
+
+function syncEditReferrerField() {
+  const refVal = $('#ep-referral')?.value || '';
+  const wrap = $('#ep-referrer-wrap');
+  if (!wrap) return;
+  if (refVal === 'Referral') {
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+    clearEditReferrer();
+  }
+}
+
+async function runEditReferrerSearch(q) {
+  const resultsEl = $('#ep-referrer-results');
+  if (!resultsEl) return;
+
+  try {
+    const all = await ensureAllPatientsLoaded();
+    const queryStr = (q || '').trim().toLowerCase();
+    const matches = all
+      .filter((p) => {
+        if (p.id === state.patientId) return false;
+        if (!queryStr) return true;
+        return (
+          String(p.name || '').toLowerCase().includes(queryStr) ||
+          String(p.phone || '').includes(queryStr)
+        );
+      })
+      .slice(0, 10);
+
+    if (matches.length === 0) {
+      resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-ink-faint">No matching patient</div>`;
+      return;
+    }
+
+    resultsEl.innerHTML = matches
+      .map((p) => `
+        <div data-ep-ref-id="${esc(p.id)}" data-ep-ref-name="${esc(p.name || '')}" data-ep-ref-phone="${esc(p.phone || '')}"
+          class="px-3 py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
+          <div class="text-[13px] font-bold text-ink">${esc(p.name || '')}</div>
+          ${p.phone ? `<div class="text-[11.5px] text-ink-mute">${esc(p.phone)}</div>` : ''}
+        </div>`
+      )
+      .join('');
+  } catch {
+    resultsEl.innerHTML = `<div class="px-3 py-2.5 text-[12.5px] text-red-500">Search failed</div>`;
+  }
+}
+
 function openEditModal() {
   const p = state.patient;
-  
+
   $('#ep-name').value = p.name || '';
   $('#ep-phone').value = p.phone || '';
   $('#ep-sex').value = p.sex || 'Male';
   $('#ep-referral').value = p.referral || '';
   $('#ep-address').value = p.address || '';
 
-  if (p.age) {
+  if (p.age !== null && p.age !== undefined && p.age !== '') {
     $('#ep-age').value = p.age;
     $('#ep-age-unit').value = 'years';
   } else {
     $('#ep-age').value = '';
     $('#ep-age-unit').value = 'years';
   }
-  
+
+  clearEditReferrer();
+  syncEditReferrerField();
+  if (p.referral === 'Referral' && p.referredByPatientName) {
+    selectEditReferrer({
+      id: p.referredByPatientId || '',
+      name: p.referredByPatientName,
+      phone: ''
+    });
+  }
+
   $('#ep-backdrop').classList.remove('hidden');
   $('#ep-modal').classList.remove('hidden');
   $('#ep-modal').classList.add('flex');
@@ -269,6 +385,7 @@ function closeEditModal() {
   $('#ep-backdrop').classList.add('hidden');
   $('#ep-modal').classList.add('hidden');
   $('#ep-modal').classList.remove('flex');
+  clearEditReferrer();
 }
 
 function updateSaveState() {
@@ -279,7 +396,7 @@ function updateSaveState() {
 
 async function savePatient() {
   if (state.saving) return;
-  
+
   const name = $('#ep-name').value.trim();
   const phone = $('#ep-phone').value.trim();
   if (!name || !phone) return;
@@ -291,20 +408,25 @@ async function savePatient() {
 
   let finalAge = $('#ep-age').value;
   const unit = $('#ep-age-unit').value;
-  
-  if (finalAge) {
+
+  if (finalAge !== '') {
     finalAge = Number(finalAge);
-    if (unit === 'months') finalAge = Math.round(finalAge / 12);
-    if (unit === 'days') finalAge = Math.round(finalAge / 365);
+    if (unit === 'months') finalAge = Math.round((finalAge / 12) * 10) / 10;
+    if (unit === 'days') finalAge = Math.round((finalAge / 365) * 100) / 100;
   }
 
+  const referral = $('#ep-referral').value;
+  const isReferral = referral === 'Referral';
+
   const changes = {
-    name: name,
-    phone: phone,
-    age: finalAge || null,
+    name,
+    phone,
+    age: finalAge !== '' ? finalAge : null,
     sex: $('#ep-sex').value,
     address: $('#ep-address').value,
-    referral: $('#ep-referral').value
+    referral,
+    referredByPatientId: isReferral && state.selectedReferrer ? state.selectedReferrer.id : '',
+    referredByPatientName: isReferral && state.selectedReferrer ? state.selectedReferrer.name : ''
   };
 
   try {
@@ -351,9 +473,41 @@ function wireEditModal() {
     });
   }
 
-  ['#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address', '#ep-referral'].forEach(sel => {
+  ['#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address', '#ep-referral'].forEach((sel) => {
     const el = $(sel);
     if (el) el.addEventListener('input', updateSaveState);
+  });
+
+  $('#ep-referral')?.addEventListener('change', () => {
+    syncEditReferrerField();
+    updateSaveState();
+  });
+
+  $('#ep-referrer-clear')?.addEventListener('click', () => {
+    clearEditReferrer();
+    updateSaveState();
+  });
+
+  let refTimer = null;
+  $('#ep-referrer-search')?.addEventListener('input', (e) => {
+    clearTimeout(refTimer);
+    const q = e.target.value.trim();
+    refTimer = setTimeout(() => runEditReferrerSearch(q), 200);
+  });
+
+  $('#ep-referrer-search')?.addEventListener('focus', (e) => {
+    if (!state.selectedReferrer) runEditReferrerSearch(e.target.value.trim());
+  });
+
+  $('#ep-referrer-results')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-ep-ref-id]');
+    if (!row) return;
+    selectEditReferrer({
+      id: row.getAttribute('data-ep-ref-id'),
+      name: row.getAttribute('data-ep-ref-name'),
+      phone: row.getAttribute('data-ep-ref-phone') || ''
+    });
+    updateSaveState();
   });
 
   const saveBtn = $('#ep-save');
@@ -370,7 +524,6 @@ function wireAdminActions() {
   const admin = (typeof isAdmin === 'function') ? isAdmin() : (me()?.role === 'admin');
   if (!admin) return;
 
-  // Reveal the header buttons
   wrap.classList.remove('hidden');
   wrap.classList.add('flex');
 
@@ -382,20 +535,9 @@ function wireAdminActions() {
 // MERGE MODAL
 // ============================================================
 async function openMergeModal() {
-  // Lazy-load all patients for the search box
   if (state.allPatients.length === 0) {
     try {
-      const { searchByName } = await import('./patients.js');
-      // We just need all patients; searchByName requires prefix. Use an empty-ish
-      // trick by calling fetchAll through searchByName with common letters is messy.
-      // Simpler: use the same query the /patients page uses.
-      const { collection, query, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-      const { db } = await import('./lib/firebase-init.js');
-      const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
-      const snap = await getDocs(q);
-      state.allPatients = snap.docs
-        .map(d => ({ id: d.id, ...d.data() }))
-        .filter(p => p.deleted !== true);
+      await ensureAllPatientsLoaded();
     } catch (err) {
       showToast('Could not load patients for merge', 'error');
       return;
@@ -465,7 +607,7 @@ function renderMergeCandidates(q) {
   const query = (q || '').trim().toLowerCase();
   const keepId = state.patientId;
 
-  state.mergeCandidates = state.allPatients.filter(p => {
+  state.mergeCandidates = state.allPatients.filter((p) => {
     if (p.id === keepId) return false;
     if (!query) return true;
     return (p.name || '').toLowerCase().includes(query) || (p.phone || '').includes(query);
@@ -477,7 +619,7 @@ function renderMergeCandidates(q) {
     return;
   }
 
-  list.innerHTML = state.mergeCandidates.map(p => `
+  list.innerHTML = state.mergeCandidates.map((p) => `
     <button type="button" data-absorb-id="${esc(p.id)}"
       class="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-surface-hover transition-colors">
       <div class="w-8 h-8 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[12px] shrink-0">
@@ -492,10 +634,10 @@ function renderMergeCandidates(q) {
 
   list.classList.remove('hidden');
 
-  list.querySelectorAll('[data-absorb-id]').forEach(btn => {
+  list.querySelectorAll('[data-absorb-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-absorb-id');
-      const picked = state.mergeCandidates.find(x => x.id === id);
+      const picked = state.mergeCandidates.find((x) => x.id === id);
       if (picked) selectAbsorb(picked);
     });
   });
@@ -571,7 +713,6 @@ async function executeMerge() {
     await mergePatients(keep.id, absorb.id, keep);
     showToast(`Merged "${absorb.name}" into "${keep.name}"`, 'success');
     closeMergeModal();
-    // Reload history since absorbed appointments are now ours
     await loadHistory();
     renderSections();
   } catch (err) {
@@ -692,7 +833,6 @@ function updateDeleteExecuteState() {
   const exec = $('#del-execute');
   const ci = $('#del-confirm-input');
   if (!exec || !ci) return;
-  // Only allow if the confirm wrap is visible AND input is DELETE
   const wrapVisible = !$('#del-confirm-wrap').classList.contains('hidden');
   exec.disabled = !(wrapVisible && ci.value.trim() === 'DELETE' && !state.deleting);
 }

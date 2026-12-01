@@ -19,8 +19,13 @@ const path = Astro.url.pathname;
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
   <style>
-    @media (min-width: 768px) {
-      #billing-drawer { height: 90vh !important; max-height: 90vh !important; }
+    #billing-drawer {
+      inset: 0 !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      border-radius: 0 !important;
     }
     #billing-iframe {
       display: block;
@@ -200,10 +205,10 @@ const path = Astro.url.pathname;
     </main>
   </div>
 
-  <!-- BILLING IFRAME MODAL (block layout — no flex) -->
+  <!-- BILLING IFRAME MODAL (full-screen block layout — no flex) -->
   <div id="billing-backdrop" class="hidden fixed inset-0 z-[90] bg-black/40 backdrop-blur-sm opacity-0 transition-opacity duration-300"></div>
   
-  <div id="billing-drawer" class="hidden fixed z-[100] inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[95vw] md:max-w-[1300px] bg-white md:shadow-2xl md:rounded-2xl md:border md:border-hairline transition-all duration-300 opacity-0 scale-95 md:scale-95 block"
+  <div id="billing-drawer" class="hidden fixed z-[100] inset-0 w-full bg-white transition-all duration-300 opacity-0 block"
        style="height: 100dvh; max-height: 100dvh;">
     <div class="h-[52px] border-b border-hairline flex items-center justify-between px-4 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
       <div class="text-[14px] font-bold text-ink">BillBook — Invoice</div>

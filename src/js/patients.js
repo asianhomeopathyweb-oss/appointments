@@ -25,6 +25,7 @@ import {
 import { db } from './lib/firebase-init.js';
 import { me } from './lib/auth-guards.js';
 import { writeAudit } from './lib/activity-log.js';
+import { normalizeCourierAddressList } from './lib/courier-addresses.js';
 
 const FETCH_LIMIT = 500;
 
@@ -50,7 +51,7 @@ async function fetchAll(clinicId) {
 }
 
 /**
- * Search patients by name prefix (case-insensitive).
+- Search patients by name prefix (case-insensitive).
  */
 export async function searchByName(clinicId, prefix, max = 20) {
   const p = (prefix || '').trim().toLowerCase();
@@ -65,7 +66,7 @@ export async function searchByName(clinicId, prefix, max = 20) {
 }
 
 /**
- * Search patients by exact phone number.
+- Search patients by exact phone number.
  */
 export async function searchByPhone(clinicId, phone) {
   const p = (phone || '').trim();
@@ -91,7 +92,7 @@ export async function findExact(clinicId, nameLower) {
 }
 
 /**
- * Create a new patient.
+- Create a new patient.
  */
 export async function create({
   clinicId,
@@ -102,7 +103,8 @@ export async function create({
   address,
   referral,
   referredByPatientId,
-  referredByPatientName
+  referredByPatientName,
+  courierAddresses
 }) {
   const m = me();
   const finalName = toTitleCase(name);
@@ -121,6 +123,7 @@ export async function create({
     referral: cleanReferral,
     referredByPatientId: isReferral ? String(referredByPatientId || '').trim() : '',
     referredByPatientName: isReferral ? toTitleCase(referredByPatientName || '') : '',
+    courierAddresses: normalizeCourierAddressList(courierAddresses),
     created_at: serverTimestamp(),
     createdBy: m.uid,
     created_via: 'appointments',
@@ -133,7 +136,7 @@ export async function create({
 }
 
 /**
- * Update an existing patient.
+- Update an existing patient.
  */
 export async function updatePatient(id, changes) {
   if (!id) throw new Error('updatePatient: id required');
@@ -173,6 +176,9 @@ export async function updatePatient(id, changes) {
   } else if (patch.age !== null && patch.age !== undefined) {
     patch.age = Number(patch.age);
   }
+  if (Array.isArray(patch.courierAddresses)) {
+    patch.courierAddresses = normalizeCourierAddressList(patch.courierAddresses);
+  }
 
   // Stamp the update
   patch.updated_at = serverTimestamp();
@@ -191,7 +197,7 @@ export async function updatePatient(id, changes) {
 }
 
 /**
- * Sync updated name/phone to appointments, followUps, and calls
+- Sync updated name/phone to appointments, followUps, and calls
  */
 async function syncPatientDetails(patientId, newName, newPhone) {
   const collections = ['appointments', 'followUps', 'calls'];
@@ -236,8 +242,8 @@ async function syncPatientDetails(patientId, newName, newPhone) {
 // ============================================================
 
 /**
- * Check if a patient has any references in other collections.
- * Used to block deletion if the patient has history.
+- Check if a patient has any references in other collections.
+- Used to block deletion if the patient has history.
  */
 export async function checkPatientReferences(patientId) {
   if (!patientId) return { hasReferences: false, count: 0 };
@@ -263,7 +269,7 @@ export async function checkPatientReferences(patientId) {
 }
 
 /**
- * Soft delete a patient. Only allowed if they have no references.
+- Soft delete a patient. Only allowed if they have no references.
  */
 export async function deletePatient(patientId) {
   if (!patientId) throw new Error('deletePatient: id required');
@@ -285,10 +291,10 @@ export async function deletePatient(patientId) {
 }
 
 /**
- * Merge two patients.
- * @param {string} keepId - The ID of the patient we are keeping.
- * @param {string} absorbId - The ID of the duplicate patient to absorb.
- * @param {object} keepData - The full data object of the patient we are keeping.
+- Merge two patients.
+- @param {string} keepId - The ID of the patient we are keeping.
+- @param {string} absorbId - The ID of the duplicate patient to absorb.
+- @param {object} keepData - The full data object of the patient we are keeping.
  */
 export async function mergePatients(keepId, absorbId, keepData) {
   if (!keepId || !absorbId) throw new Error('mergePatients: both IDs required');

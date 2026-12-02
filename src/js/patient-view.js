@@ -11,6 +11,14 @@ import { listForPatient as listFollowupsForPatient } from './followups.js';
 import { openBillingDrawer } from './lib/billing-drawer.js';
 import { todayISO, fmtDate, fmtSlot, fmtRelative } from './date-utils.js';
 import { createReferralController, normalizeAgeForSave } from './lib/patient-details.js';
+import {
+  normalizeCourierAddressList,
+  buildDefaultDraft,
+  upsertCourierAddress,
+  setDefaultCourierAddress,
+  removeCourierAddress,
+  formatCourierCopyText
+} from './lib/courier-addresses.js';
 import { showToast } from './lib/toast.js';
 import { openWhatsApp } from './lib/whatsapp.js';
 
@@ -28,7 +36,8 @@ const state = {
   merging: false,
   deleting: false,
   loading: true,
-  saving: false
+  saving: false,
+  savingCourier: false
 };
 
 const epReferralCtrl = createReferralController('ep', {
@@ -57,8 +66,10 @@ export async function startPatientView() {
   }
 
   renderHeader();
+  renderCourierAddresses();
   await loadHistory();
   renderSections();
+  wireCourierModal();
   wireEditModal();
   wireAdminActions();
   wireMergeModal();
@@ -89,6 +100,27 @@ function renderHeader() {
   setText('#pt-name', p.name || 'Patient');
   setText('#pt-phone', p.phone || '');
 
+  const metaEl = $('#pt-meta');
+  if (metaEl) {
+    const metaParts = [];
+    if (p.age !== null && p.age !== undefined && p.age !== '') metaParts.push(`${p.age} yrs`);
+    if (p.sex) metaParts.push(p.sex);
+    if (p.address) metaParts.push(p.address);
+    if (p.referral) {
+      metaParts.push(
+        p.referral === 'Referral' && p.referredByPatientName
+          ? `Ref: ${p.referredByPatientName}`
+          : p.referral
+      );
+    }
+    if (metaParts.length > 0) {
+      metaEl.textContent = metaParts.join(' · ');
+      metaEl.classList.remove('hidden');
+    } else {
+      metaEl.classList.add('hidden');
+    }
+  }
+
   const bookBtn = $('#pt-book');
   if (bookBtn) bookBtn.addEventListener('click', () => {
     location.href = `/book?patientId=${encodeURIComponent(state.patientId)}`;
@@ -117,6 +149,223 @@ function renderHeader() {
       phone: state.patient.phone
     });
   });
+}
+
+// ---------- render: courier addresses (shown only if available) ----------
+function renderCourierAddresses() {
+  const card = $('#pt-courier-card');
+  const listEl = $('#pt-courier-list');
+  const countEl = $('#pt-courier-count');
+  if (!card || !listEl) return;
+
+  const addresses = normalizeCourierAddressList(state.patient?.courierAddresses);
+  if (addresses.length === 0) {
+    card.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+
+  card.classList.remove('hidden');
+  if (countEl) countEl.textContent = String(addresses.length);
+
+  listEl.innerHTML = addresses.map((addr) => `
+    <div class="p-4 md:px-6 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:bg-surface-hover/40 transition-colors">
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[14px] font-bold text-ink">${esc(addr.name || state.patient.name || 'Recipient')}</span>
+          ${addr.isDefault ? `<span class="text-[10px] font-bold uppercase tracking-wider text-accent bg-accent-soft px-2 py-0.5 rounded-full">Primary</span>` : ''}
+          ${addr.phone ? `<span class="text-[12px] text-ink-mute tnum"><i class="bi bi-telephone text-[11px] mr-1"></i>${esc(addr.phone)}</span>` : ''}
+        </div>
+        <div class="text-[13px] text-ink-mute whitespace-pre-line break-words leading-snug">${esc(addr.fullAddress)}</div>
+        ${addr.pincode ? `<div class="text-[12px] font-semibold text-ink tnum">Pincode: ${esc(addr.pincode)}</div>` : ''}
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
+        <button type="button" data-ca-copy="${esc(addr.id)}"
+          class="flex-1 sm:flex-initial h-9 px-3 rounded-xl bg-accent-soft hover:bg-accent text-accent hover:text-white text-[12px] font-bold transition-colors flex items-center justify-center gap-1.5">
+          <i class="bi bi-clipboard"></i> Copy
+        </button>
+        ${!addr.isDefault ? `
+          <button type="button" data-ca-default="${esc(addr.id)}" title="Make primary"
+            class="h-9 px-2.5 rounded-xl bg-white hover:bg-surface-hover border border-hairline text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors">
+            Set Primary
+          </button>
+        ` : ''}
+        <button type="button" data-ca-edit="${esc(addr.id)}" aria-label="Edit address" title="Edit"
+          class="w-9 h-9 grid place-items-center rounded-xl bg-white hover:bg-surface-hover border border-hairline text-ink-mute hover:text-ink transition-colors">
+          <i class="bi bi-pencil text-[13px]"></i>
+        </button>
+        <button type="button" data-ca-del="${esc(addr.id)}" aria-label="Remove address" title="Remove"
+          class="w-9 h-9 grid place-items-center rounded-xl bg-white hover:bg-red-50 border border-hairline text-ink-mute hover:text-red-600 transition-colors">
+          <i class="bi bi-trash text-[13px]"></i>
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  listEl.querySelectorAll('[data-ca-copy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-ca-copy');
+      const found = addresses.find((x) => x.id === id);
+      if (!found) return;
+      const text = formatCourierCopyText(found);
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('Courier address copied'))
+        .catch(() => showToast('Could not copy address', 'error'));
+    });
+  });
+
+  listEl.querySelectorAll('[data-ca-default]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-ca-default');
+      if (!id || state.savingCourier) return;
+      const nextList = setDefaultCourierAddress(state.patient.courierAddresses, id);
+      await persistCourierAddresses(nextList, 'Primary courier address updated');
+    });
+  });
+
+  listEl.querySelectorAll('[data-ca-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-ca-edit');
+      const found = addresses.find((x) => x.id === id);
+      if (found) openCourierModal(found);
+    });
+  });
+
+  listEl.querySelectorAll('[data-ca-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-ca-del');
+      if (!id || state.savingCourier) return;
+      if (!confirm('Remove this courier address?')) return;
+      const nextList = removeCourierAddress(state.patient.courierAddresses, id);
+      await persistCourierAddresses(nextList, 'Courier address removed');
+    });
+  });
+}
+
+async function persistCourierAddresses(nextList, toastMsg) {
+  state.savingCourier = true;
+  try {
+    await updatePatient(state.patientId, { courierAddresses: nextList });
+    state.patient.courierAddresses = nextList;
+    renderCourierAddresses();
+    if (toastMsg) showToast(toastMsg, 'success');
+  } catch (err) {
+    console.error(err);
+    showToast('Could not update courier address', 'error');
+  } finally {
+    state.savingCourier = false;
+  }
+}
+
+// ---------- courier address modal ----------
+function openCourierModal(existing = null) {
+  const draft = existing ? { ...existing } : buildDefaultDraft(state.patient);
+
+  $('#ca-modal-title').textContent = existing ? 'Edit Courier Address' : 'Add Courier Address';
+  $('#ca-id').value = draft.id || '';
+  $('#ca-name').value = draft.name || '';
+  $('#ca-address').value = draft.fullAddress || '';
+  $('#ca-pincode').value = draft.pincode || '';
+  $('#ca-phone').value = draft.phone || '';
+  $('#ca-default').checked = draft.isDefault === true;
+
+  $('#ca-backdrop').classList.remove('hidden');
+  $('#ca-modal').classList.remove('hidden');
+  $('#ca-modal').classList.add('flex');
+
+  updateCourierSaveState();
+  setTimeout(() => {
+    if (!existing) {
+      $('#ca-address')?.focus();
+    } else {
+      $('#ca-name')?.focus();
+    }
+  }, 120);
+}
+
+function closeCourierModal() {
+  $('#ca-backdrop').classList.add('hidden');
+  $('#ca-modal').classList.add('hidden');
+  $('#ca-modal').classList.remove('flex');
+}
+
+function updateCourierSaveState() {
+  const name = $('#ca-name')?.value.trim() || '';
+  const address = $('#ca-address')?.value.trim() || '';
+  const pincode = $('#ca-pincode')?.value.trim() || '';
+  const phone = $('#ca-phone')?.value.trim() || '';
+  const btn = $('#ca-save');
+  if (btn) {
+    btn.disabled = !name || !address || !pincode || !phone || state.savingCourier;
+  }
+}
+
+async function saveCourierAddress() {
+  if (state.savingCourier) return;
+
+  const draft = {
+    id: $('#ca-id').value.trim() || undefined,
+    name: $('#ca-name').value.trim(),
+    fullAddress: $('#ca-address').value.trim(),
+    pincode: $('#ca-pincode').value.trim(),
+    phone: $('#ca-phone').value.trim(),
+    isDefault: $('#ca-default').checked
+  };
+
+  if (!draft.name || !draft.fullAddress || !draft.pincode || !draft.phone) return;
+
+  const btn = $('#ca-save');
+  if (btn) btn.textContent = 'Saving...';
+  updateCourierSaveState();
+
+  const nextList = upsertCourierAddress(state.patient.courierAddresses, draft);
+  await persistCourierAddresses(nextList, draft.id ? 'Courier address updated' : 'Courier address added');
+
+  if (btn) btn.textContent = 'Save Address';
+  closeCourierModal();
+}
+
+function wireCourierModal() {
+  $('#pt-courier-add-quick')?.addEventListener('click', () => openCourierModal(null));
+  $('#pt-courier-add-header')?.addEventListener('click', () => openCourierModal(null));
+  $('#ca-close')?.addEventListener('click', closeCourierModal);
+  $('#ca-cancel')?.addEventListener('click', closeCourierModal);
+  $('#ca-backdrop')?.addEventListener('click', closeCourierModal);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#ca-modal')?.classList.contains('hidden')) {
+      closeCourierModal();
+    }
+  });
+
+  const nameIn = $('#ca-name');
+  if (nameIn) {
+    nameIn.addEventListener('input', (e) => {
+      const v = e.target.value;
+      const next = v.replace(/(^|\s)([a-z])/g, (m, pre, ch) => pre + ch.toUpperCase());
+      if (next !== v) {
+        const pos = e.target.selectionStart;
+        e.target.value = next;
+        try { e.target.setSelectionRange(pos, pos); } catch {}
+      }
+      updateCourierSaveState();
+    });
+  }
+
+  const pinIn = $('#ca-pincode');
+  if (pinIn) {
+    pinIn.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+      updateCourierSaveState();
+    });
+  }
+
+  ['#ca-address', '#ca-phone'].forEach((sel) => {
+    $(sel)?.addEventListener('input', updateCourierSaveState);
+  });
+
+  $('#ca-save')?.addEventListener('click', saveCourierAddress);
 }
 
 // ---------- render: sections ----------
@@ -151,7 +400,7 @@ function renderSections() {
 
   if (parts.length === 0) {
     root.innerHTML = `
-      <div class="p-10 text-center">
+      <div class="p-8 text-center">
         <div class="text-[14px] text-ink-mute mb-1">No history yet.</div>
         <div class="text-[12.5px] text-ink-faint">Book the first appointment to see it here.</div>
       </div>`;
@@ -175,7 +424,7 @@ function renderSections() {
 function section(title, count, inner) {
   return `
     <div class="border-t border-hairline first:border-t-0">
-      <div class="px-4 md:px-6 pt-5 pb-2">
+      <div class="px-4 md:px-6 pt-4 pb-1.5">
         <div class="text-[10px] md:text-[11px] font-bold uppercase tracking-widest text-ink-faint">${esc(title)} &middot; ${count}</div>
       </div>
       ${inner}
@@ -196,7 +445,7 @@ function apptRow(a) {
   if (status === 'cancelled' && a.cancelledReason) meta.push('&middot; ' + a.cancelledReason.replace('_', ' '));
   return `
     <div data-appt-id="${esc(a.id)}"
-      class="flex items-center gap-3 px-4 md:px-6 h-[60px] hover:bg-surface-hover cursor-pointer transition-colors">
+      class="flex items-center gap-3 px-4 md:px-6 h-[56px] hover:bg-surface-hover cursor-pointer transition-colors">
       <div class="w-[80px] shrink-0">
         <div class="text-[12px] font-semibold text-ink tnum">${esc(fmtDate(a.date))}</div>
         <div class="text-[11px] text-ink-faint tnum">${esc(fmtSlot(a.slot))}</div>
@@ -218,7 +467,7 @@ function fuRow(f) {
         : `<span class="text-[11px] text-ink-faint">${esc(f.status || '')}</span>`;
   return `
     <div data-fu-id="${esc(f.id)}"
-      class="flex items-center gap-3 px-4 md:px-6 h-[60px] hover:bg-surface-hover cursor-pointer transition-colors">
+      class="flex items-center gap-3 px-4 md:px-6 h-[56px] hover:bg-surface-hover cursor-pointer transition-colors">
       <div class="w-[80px] shrink-0">
         <div class="text-[12px] font-semibold text-ink tnum">${esc(fmtDate(f.dueDate))}</div>
         <div class="text-[11px] text-ink-faint">${esc(fmtRelative(f.dueDate))}</div>

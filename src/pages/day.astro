@@ -296,6 +296,30 @@ import AppLayout from '../layouts/AppLayout.astro';
         <button type="button" data-reason="clinic" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Clinic cancelled</button>
         <button type="button" data-reason="rescheduled" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Rescheduled</button>
       </div>
+
+      <div id="ra-noshow-reminder-box" class="hidden mb-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70">
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input id="ra-noshow-reminder-toggle" type="checkbox" checked class="mt-0.5 rounded border-hairline text-accent focus:ring-accent" />
+          <span class="text-[12.5px] font-semibold text-ink leading-snug">
+            Add no-show call reminder to Follow-ups
+            <span class="block text-[11.5px] font-normal text-ink-mute mt-0.5">Keeps appointment cancelled (not counted as an appointment)</span>
+          </span>
+        </label>
+        <div id="ra-noshow-reminder-fields" class="mt-3 space-y-2.5">
+          <div>
+            <label for="ra-noshow-reminder-date" class="block text-[11.5px] font-medium text-ink-mute mb-1">Call reminder date</label>
+            <input type="date" id="ra-noshow-reminder-date" class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label for="ra-noshow-reminder-note" class="block text-[11.5px] font-medium text-ink-mute mb-1">Reminder note <span class="text-ink-faint">(optional)</span></label>
+            <input type="text" id="ra-noshow-reminder-note" placeholder="e.g., Missed new visit — call to check in" class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13px] focus:outline-none focus:border-accent" />
+          </div>
+          <button id="ra-noshow-cancel-confirm" type="button" class="w-full h-10 rounded-xl bg-red-500 hover:bg-red-600 text-white text-[13px] font-bold transition-colors">
+            Confirm No-Show &amp; Set Reminder
+          </button>
+        </div>
+      </div>
+
       <button id="ra-cancel-back" type="button" class="text-[12.5px] font-semibold text-ink-mute hover:text-ink transition-colors">← Back to actions</button>
     </div>
 

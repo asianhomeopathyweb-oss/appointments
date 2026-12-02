@@ -79,13 +79,21 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div id="panel-followup" class="hidden p-5">
       <div class="text-[11px] font-bold uppercase tracking-widest text-ink-mute mb-3">Schedule next follow-up</div>
       <div class="mb-3">
-        <label class="block text-[12px] font-medium text-ink-mute mb-1">Pick a date</label>
+        <label for="fu-category" class="block text-[12px] font-medium text-ink-mute mb-1">Follow-up type</label>
+        <select id="fu-category" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent">
+          <option value="standard">Regular follow-up</option>
+          <option value="pending_reports">Pending reports check</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label for="fu-date" class="block text-[12px] font-medium text-ink-mute mb-1">Pick a date</label>
         <input type="date" id="fu-date" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent" />
       </div>
-      <div class="mb-4">
-        <label class="block text-[12px] font-medium text-ink-mute mb-1">Or pick an interval</label>
+      <div class="mb-3">
+        <label for="fu-interval" class="block text-[12px] font-medium text-ink-mute mb-1">Or pick an interval</label>
         <select id="fu-interval" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent">
           <option value="">— Select interval —</option>
+          <option value="3">3 days</option>
           <option value="7">1 week</option>
           <option value="15">15 days</option>
           <option value="30">1 month</option>
@@ -94,6 +102,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           <option value="180">6 months</option>
           <option value="365">12 months</option>
         </select>
+      </div>
+      <div class="mb-4">
+        <label for="fu-note" class="block text-[12px] font-medium text-ink-mute mb-1">Note <span class="text-ink-faint">(optional, e.g., reports ordered)</span></label>
+        <input type="text" id="fu-note" placeholder="e.g., CBC & Thyroid reports pending" class="w-full h-10 px-3 rounded-xl border border-hairline bg-surface text-[13.5px] focus:outline-none focus:border-accent" />
       </div>
       <div id="fu-pending-note" class="hidden mb-3 p-3 rounded-lg bg-orange-50 text-[12px] text-orange-700 border border-orange-200"></div>
       <div class="flex gap-3">
@@ -128,6 +140,30 @@ import AppLayout from '../layouts/AppLayout.astro';
         <button type="button" data-reason="clinic" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Clinic cancelled</button>
         <button type="button" data-reason="rescheduled" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Rescheduled</button>
       </div>
+
+      <div id="noshow-reminder-box" class="hidden mb-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70">
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input id="noshow-reminder-toggle" type="checkbox" checked class="mt-0.5 rounded border-hairline text-accent focus:ring-accent" />
+          <span class="text-[12.5px] font-semibold text-ink leading-snug">
+            Add no-show call reminder to Follow-ups
+            <span class="block text-[11.5px] font-normal text-ink-mute mt-0.5">Keeps appointment cancelled (not counted as an appointment)</span>
+          </span>
+        </label>
+        <div id="noshow-reminder-fields" class="mt-3 space-y-2.5">
+          <div>
+            <label for="noshow-reminder-date" class="block text-[11.5px] font-medium text-ink-mute mb-1">Call reminder date</label>
+            <input type="date" id="noshow-reminder-date" class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label for="noshow-reminder-note" class="block text-[11.5px] font-medium text-ink-mute mb-1">Reminder note <span class="text-ink-faint">(optional)</span></label>
+            <input type="text" id="noshow-reminder-note" placeholder="e.g., Missed new visit — call to check in" class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13px] focus:outline-none focus:border-accent" />
+          </div>
+          <button id="noshow-cancel-confirm" type="button" class="w-full h-10 rounded-xl bg-red-500 hover:bg-red-600 text-white text-[13px] font-bold transition-colors">
+            Confirm No-Show &amp; Set Reminder
+          </button>
+        </div>
+      </div>
+
       <button id="cancel-back" type="button" class="text-[12.5px] font-semibold text-ink-mute hover:text-ink transition-colors">← Back to actions</button>
     </div>
 

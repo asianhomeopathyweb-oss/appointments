@@ -3,7 +3,7 @@
 // ============================================================
 
 import { esc } from './lib/format.js';
-import { me } from './lib/auth-guards.js';
+import { me, isAdmin } from './lib/auth-guards.js';
 import { getActiveClinicId, getActiveClinic } from './lib/clinic-context.js';
 import { subscribeForDay, updateStatus, softDelete, reschedule as rescheduleAppt, updateAppointment } from './appointments.js';
 import { createFromVisit, findPendingForPatient, supersede } from './followups.js';
@@ -157,6 +157,7 @@ function renderGrid() {
 
   const slots = generateSlots(state.schedule);
   const grouped = groupBySlot(state.appointments);
+  const userIsAdmin = isAdmin();
 
   let tableHtml = '';
   let mobileHtml = '';
@@ -191,6 +192,15 @@ function renderGrid() {
             ? `<span class="text-[11px] md:text-[13px] font-bold text-emerald-600 uppercase">Completed</span>`
             : `<span class="text-[11px] md:text-[13px] font-bold text-orange-500 uppercase flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i> Unpaid</span>`;
         } else {
+          const cancelBtn = `<button data-action="cancel" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+            <i class="bi bi-x-circle-fill"></i> Cancel
+          </button>`;
+          const deleteBtn = userIsAdmin
+            ? `<button data-action="delete" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+                 <i class="bi bi-trash-fill"></i> Delete
+               </button>`
+            : '';
+
           statusBadge = `
             <div class="hidden md:flex flex-nowrap gap-1.5 justify-end">
                <button data-action="edit" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-surface-hover hover:bg-hairline text-ink-mute text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
@@ -202,9 +212,8 @@ function renderGrid() {
                <button data-action="reschedule" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
                  <i class="bi bi-clock-fill"></i> Reschedule
                </button>
-               <button data-action="delete" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
-                 <i class="bi bi-trash-fill"></i> Delete
-               </button>
+               ${cancelBtn}
+               ${deleteBtn}
             </div>`;
         }
 
@@ -788,6 +797,11 @@ async function handleRowAction(action, id) {
     return;
   }
 
+  if (action === 'cancel') {
+    location.href = `/appointment?id=${encodeURIComponent(id)}`;
+    return;
+  }
+
   if (action === 'seen' || action === 'reschedule') {
     openRowModal(appt);
     if (action === 'reschedule') {
@@ -804,6 +818,10 @@ async function handleRowAction(action, id) {
   }
 
   if (action === 'delete') {
+    if (!isAdmin()) {
+      showToast('Only admin can delete appointments', 'error');
+      return;
+    }
     if (!confirm('Are you sure you want to delete this appointment?')) return;
     try {
       await softDelete(id);

@@ -69,7 +69,7 @@ import AppLayout from '../layouts/AppLayout.astro';
   <script>
     import { requireAuth } from '../js/lib/auth-guards.js';
     import { getActiveClinicId, getActiveClinic } from '../js/lib/clinic-context.js';
-    import { listForDate, listDue, listRecentActivity } from '../js/followups.js';
+    import { FOLLOWUP_CATEGORIES, listForDate, listDue, listRecentActivity } from '../js/followups.js';
     import { todayISO, addDays, fmtDate, fmtDayShort, isToday, isoToDate } from '../js/date-utils.js';
 
     const $ = (sel) => document.querySelector(sel);
@@ -88,6 +88,22 @@ import AppLayout from '../layouts/AppLayout.astro';
       return String(s == null ? '' : s)
         .split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;')
         .split('"').join('&quot;').split("'").join('&#39;');
+    }
+
+    function categoryMeta(category) {
+      if (category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL) {
+        return {
+          badge: 'NO-SHOW CALL',
+          cls: 'bg-amber-50 text-amber-700 border border-amber-200'
+        };
+      }
+      if (category === FOLLOWUP_CATEGORIES.PENDING_REPORTS) {
+        return {
+          badge: 'PENDING REPORTS',
+          cls: 'bg-purple-50 text-purple-700 border border-purple-200'
+        };
+      }
+      return null;
     }
 
     function isValidISO(iso) {
@@ -173,20 +189,33 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
-      root.innerHTML = state.items.map((f) => `
-        <div data-fu-id="${esc(f.id)}"
-          class="flex items-center gap-4 px-4 md:px-6 h-[64px] hover:bg-surface-hover cursor-pointer transition-colors">
-          <div class="flex-1 min-w-0">
-            <div class="text-[14.5px] font-semibold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
-            <div class="text-[12.5px] text-ink-mute truncate">
-              ${esc(f.patientPhone || '')}
-              ${f.seenOn ? `<span class="mx-1 text-ink-faint">·</span>seen ${esc(fmtDate(f.seenOn))}` : ''}
+      root.innerHTML = state.items.map((f) => {
+        const cat = categoryMeta(f.category);
+        const badgeHtml = cat
+          ? `<span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>`
+          : '';
+        const metaParts = [];
+        if (f.patientPhone) metaParts.push(esc(f.patientPhone));
+        if (f.seenOn) metaParts.push(`seen ${esc(fmtDate(f.seenOn))}`);
+        if (f.note) metaParts.push(esc(f.note));
+
+        return `
+          <div data-fu-id="${esc(f.id)}"
+            class="flex items-center gap-4 px-4 md:px-6 min-h-[64px] py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="text-[14.5px] font-semibold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                ${badgeHtml}
+              </div>
+              <div class="text-[12.5px] text-ink-mute truncate mt-0.5">
+                ${metaParts.join(' <span class="mx-1 text-ink-faint">·</span> ')}
+              </div>
             </div>
-          </div>
-          <div class="shrink-0 text-ink-faint">
-            <i class="bi bi-chevron-right text-[14px]"></i>
-          </div>
-        </div>`).join('');
+            <div class="shrink-0 text-ink-faint">
+              <i class="bi bi-chevron-right text-[14px]"></i>
+            </div>
+          </div>`;
+      }).join('');
 
       root.querySelectorAll('[data-fu-id]').forEach((el) => {
         el.addEventListener('click', () => {
@@ -210,6 +239,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         const resolveAction = getLatestAction(f);
         const action = resolveAction.action;
         let note = resolveAction.note || '';
+        const cat = categoryMeta(f.category);
         
         let badgeColor = 'bg-surface-hover text-ink-mute';
         let label = action;
@@ -250,7 +280,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div class="px-4 py-3 hover:bg-surface-hover/30 transition-colors border-b border-hairline/50 last:border-b-0">
             <div class="flex items-start justify-between gap-3">
               <div class="flex-1 min-w-0">
-                <div class="text-[13px] font-bold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <div class="text-[13px] font-bold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                  ${cat ? `<span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>` : ''}
+                </div>
                 <div class="text-[11px] text-ink-mute line-clamp-2 mt-0.5">${esc(note)}</div>
               </div>
               <div class="shrink-0 flex flex-col items-end gap-1">

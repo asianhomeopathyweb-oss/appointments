@@ -1,9 +1,9 @@
 // ============================================================
 // Follow-ups
 //
-// Follow-ups are reminders that a patient should come back.
-// They are NOT appointments — no slot, no order, no status
-// beyond pending / done / cancelled / superseded.
+// Follow-ups are reminders that a patient should come back
+// or be contacted. They are NOT appointments — no slot, no order,
+// no status beyond pending / done / cancelled / superseded.
 //
 // Search approach: single-field queries, filter in JavaScript.
 // Avoids composite indexes. For a clinic with hundreds of
@@ -27,6 +27,18 @@ import { me } from './lib/auth-guards.js';
 import { writeAudit } from './lib/activity-log.js';
 
 const FETCH_LIMIT = 1000;
+
+export const FOLLOWUP_CATEGORIES = {
+  STANDARD: 'standard',
+  NO_SHOW_CALL: 'no_show_call',
+  PENDING_REPORTS: 'pending_reports'
+};
+
+const VALID_CATEGORIES = new Set(Object.values(FOLLOWUP_CATEGORIES));
+
+export function normalizeFollowupCategory(category) {
+  return VALID_CATEGORIES.has(category) ? category : FOLLOWUP_CATEGORIES.STANDARD;
+}
 
 /**
  * Fetch all follow-ups for a clinic, then filter in JS.
@@ -94,11 +106,20 @@ export async function findPendingForPatient(clinicId, patientId) {
 
 /**
  * Create a follow-up from a visit.
+ * Supports optional category ('standard' | 'no_show_call' | 'pending_reports')
+ * and optional context note.
  */
-export async function createFromVisit(appointment, intervalDays, dueDate) {
+export async function createFromVisit(appointment, intervalDays, dueDate, options = {}) {
   const m = me();
   const seenOn = appointment.date;
   const now = serverTimestamp();
+  const category = normalizeFollowupCategory(options?.category);
+  const detailNote = (options?.note || '').trim();
+  const historyNote = detailNote
+    ? `${detailNote}${intervalDays ? ` · Interval ${intervalDays} days` : ''}`
+    : intervalDays
+      ? `Interval ${intervalDays} days`
+      : 'Reminder scheduled';
 
   const record = {
     clinicId: appointment.clinicId,
@@ -108,7 +129,9 @@ export async function createFromVisit(appointment, intervalDays, dueDate) {
     fromAppointmentId: appointment.id,
     seenOn,
     dueDate,
-    intervalDays,
+    intervalDays: intervalDays ?? null,
+    category,
+    note: detailNote,
     status: 'pending',
     bookedAppointmentId: null,
     history: [{
@@ -116,7 +139,8 @@ export async function createFromVisit(appointment, intervalDays, dueDate) {
       by: m.uid,
       byName: m.name,
       action: 'created',
-      note: `Interval ${intervalDays} days`
+      category,
+      note: historyNote
     }],
     createdAt: now,
     createdBy: { uid: m.uid, name: m.name, role: m.role },
@@ -210,23 +234,23 @@ export async function addNote(id, note) {
 /**
  * Fetch recent follow-up activity (any follow-up that is no
  * longer 'pending'), sorted by newest updatedAt first.
- * 
- * @param {string} clinicId 
- * @param {number} limit 
+ *
+ * @param {string} clinicId
+ * @param {number} limit
  * @returns {Promise<Array>}
  */
 export async function listRecentActivity(clinicId, limit = 500) {
   const all = await fetchAll(clinicId);
-  
+
   // Get follow-ups that are no longer pending
   const resolved = all.filter((x) => x.status !== 'pending');
-  
+
   // Sort them by the time they were updated (newest first)
   resolved.sort((a, b) => {
     const aTime = a.updatedAt?.toMillis?.() || 0;
     const bTime = b.updatedAt?.toMillis?.() || 0;
     return bTime - aTime;
   });
-  
+
   return resolved.slice(0, limit);
 }

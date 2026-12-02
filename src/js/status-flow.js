@@ -7,7 +7,12 @@
 import { me } from './lib/auth-guards.js';
 import { getActiveClinicId } from './lib/clinic-context.js';
 import { get as getAppointment, updateStatus, reschedule as rescheduleAppt } from './appointments.js';
-import { createFromVisit, findPendingForPatient, supersede } from './followups.js';
+import {
+  FOLLOWUP_CATEGORIES,
+  createFromVisit,
+  findPendingForPatient,
+  supersede
+} from './followups.js';
 import { generateSlots } from './slot-grid.js';
 import { fmtDate, fmtSlot, intervalToDate, todayISO } from './date-utils.js';
 import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -24,6 +29,7 @@ const state = {
   clinicId: null,
   schedule: null,
   pendingFollowup: null,
+  cancelReason: null,
   saving: false
 };
 
@@ -166,6 +172,18 @@ function setText(sel, value) {
   if (el) el.textContent = value;
 }
 
+function syncNoShowReminderVisibility() {
+  const reminderBox = $('#noshow-reminder-box');
+  const toggle = $('#noshow-reminder-toggle');
+  if (!reminderBox) return;
+  const isNoShow = state.cancelReason === 'no_show';
+  reminderBox.classList.toggle('hidden', !isNoShow);
+  if (toggle) {
+    const fields = $('#noshow-reminder-fields');
+    if (fields) fields.classList.toggle('hidden', !isNoShow || !toggle.checked);
+  }
+}
+
 // ---------- events ----------
 function wireEvents() {
   $('#appt-close')?.addEventListener('click', () => history.back());
@@ -176,7 +194,7 @@ function wireEvents() {
     if (e.key === 'Escape' && !$('#appt-modal')?.classList.contains('hidden')) closeModal();
   });
 
-  ['#fu-date', '#res-date'].forEach((sel) => {
+  ['#fu-date', '#res-date', '#noshow-reminder-date'].forEach((sel) => {
     const el = $(sel);
     if (!el) return;
     el.addEventListener('click', () => {
@@ -200,10 +218,43 @@ function wireEvents() {
   $('#res-save')?.addEventListener('click', doRescheduleSave);
 
   document.querySelectorAll('#panel-cancel [data-reason]').forEach((el) => {
-    el.addEventListener('click', () => doCancel(el.getAttribute('data-reason')));
+    el.addEventListener('click', () => {
+      const reason = el.getAttribute('data-reason');
+      if (reason === 'no_show') {
+        state.cancelReason = 'no_show';
+        document.querySelectorAll('#panel-cancel [data-reason]').forEach((btn) => {
+          btn.classList.toggle('ring-2', btn === el);
+          btn.classList.toggle('ring-accent', btn === el);
+        });
+        const reminderBox = $('#noshow-reminder-box');
+        const toggle = $('#noshow-reminder-toggle');
+        const dateInput = $('#noshow-reminder-date');
+        if (reminderBox) reminderBox.classList.remove('hidden');
+        if (toggle && !toggle.dataset.touched) {
+          toggle.checked = true;
+        }
+        if (dateInput && !dateInput.value) {
+          dateInput.value = intervalToDate(state.appointment.date, 3);
+        }
+        syncNoShowReminderVisibility();
+        return;
+      }
+      doCancel(reason);
+    });
+  });
+
+  $('#noshow-reminder-toggle')?.addEventListener('change', (e) => {
+    e.currentTarget.dataset.touched = '1';
+    syncNoShowReminderVisibility();
+  });
+
+  $('#noshow-cancel-confirm')?.addEventListener('click', () => {
+    doCancel('no_show');
   });
 
   $('#cancel-back')?.addEventListener('click', () => {
+    state.cancelReason = null;
+    $('#noshow-reminder-box')?.classList.add('hidden');
     $('#panel-cancel')?.classList.add('hidden');
     $('#appt-actions')?.classList.remove('hidden');
   });
@@ -231,6 +282,8 @@ function openModal(title) {
 }
 
 function closeModal() {
+  state.cancelReason = null;
+  $('#noshow-reminder-box')?.classList.add('hidden');
   $('#appt-backdrop')?.classList.add('hidden');
   $('#appt-modal')?.classList.add('hidden');
   $('#appt-modal')?.classList.remove('flex');
@@ -244,8 +297,12 @@ function showFollowupPicker() {
 
   const dateInput = $('#fu-date');
   const intervalInput = $('#fu-interval');
+  const categoryInput = $('#fu-category');
+  const noteInput = $('#fu-note');
   if (dateInput) dateInput.value = '';
   if (intervalInput) intervalInput.value = '';
+  if (categoryInput) categoryInput.value = FOLLOWUP_CATEGORIES.STANDARD;
+  if (noteInput) noteInput.value = '';
 
   const note = $('#fu-pending-note');
   if (state.pendingFollowup && note) {
@@ -270,6 +327,18 @@ function showMovePicker() {
 }
 
 function showCancelPicker() {
+  state.cancelReason = null;
+  const toggle = $('#noshow-reminder-toggle');
+  if (toggle) {
+    delete toggle.dataset.touched;
+    toggle.checked = true;
+  }
+  const dateInput = $('#noshow-reminder-date');
+  if (dateInput) dateInput.value = '';
+  const noteInput = $('#noshow-reminder-note');
+  if (noteInput) noteInput.value = '';
+  $('#noshow-reminder-box')?.classList.add('hidden');
+
   openModal('Cancel Appointment');
   $('#panel-cancel')?.classList.remove('hidden');
 }
@@ -279,6 +348,8 @@ async function doFollowupSave() {
   if (state.saving) return;
   const pickedDate = $('#fu-date')?.value || '';
   const pickedInterval = $('#fu-interval')?.value || '';
+  const category = $('#fu-category')?.value || FOLLOWUP_CATEGORIES.STANDARD;
+  const detailNote = ($('#fu-note')?.value || '').trim();
 
   let dueDate = null;
   let days = null;
@@ -318,7 +389,10 @@ async function doFollowupSave() {
           dueDate
         );
       }
-      await createFromVisit(state.appointment, days, dueDate);
+      await createFromVisit(state.appointment, days, dueDate, {
+        category,
+        note: detailNote
+      });
     }
 
     showToast('Marked seen', 'success');
@@ -415,14 +489,47 @@ async function doRescheduleSave() {
 
 async function doCancel(reason) {
   if (state.saving) return;
+
+  const shouldScheduleNoShowCall =
+    reason === 'no_show' && Boolean($('#noshow-reminder-toggle')?.checked);
+  const reminderDate = shouldScheduleNoShowCall
+    ? ($('#noshow-reminder-date')?.value || intervalToDate(state.appointment.date, 3))
+    : null;
+  const reminderNote = shouldScheduleNoShowCall
+    ? (($('#noshow-reminder-note')?.value || '').trim() ||
+      `No-show on ${fmtDate(state.appointment.date)} (${state.appointment.type === 'new' ? 'New' : 'Follow-up'}) — call to check in`)
+    : '';
+
+  if (shouldScheduleNoShowCall && reminderDate && reminderDate < todayISO()) {
+    const pastOk = confirm(`The selected reminder date (${fmtDate(reminderDate)}) is in the past. Continue anyway?`);
+    if (!pastOk) return;
+  }
+
   state.saving = true;
+  let cancelled = false;
   try {
     await updateStatus(state.appointment.id, 'cancelled', reason);
+    cancelled = true;
     invalidateOccupancy(state.clinicId, state.appointment.date);
-    showToast('Appointment cancelled', 'success');
+
+    if (shouldScheduleNoShowCall && reminderDate) {
+      await createFromVisit(state.appointment, null, reminderDate, {
+        category: FOLLOWUP_CATEGORIES.NO_SHOW_CALL,
+        note: reminderNote
+      });
+    }
+
+    showToast(
+      shouldScheduleNoShowCall ? 'Cancelled & no-show call added to Follow-ups' : 'Appointment cancelled',
+      'success'
+    );
     setTimeout(() => history.back(), 400);
   } catch (err) {
-    showToast('Could not cancel', 'error');
+    console.error(err);
+    showToast(
+      cancelled ? 'Cancelled, but reminder could not be saved' : 'Could not cancel',
+      'error'
+    );
     state.saving = false;
   }
 }

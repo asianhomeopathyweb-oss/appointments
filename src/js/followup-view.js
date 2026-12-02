@@ -6,6 +6,7 @@ import { esc } from './lib/format.js';
 import { me } from './lib/auth-guards.js';
 import { getActiveClinicId } from './lib/clinic-context.js';
 import {
+  FOLLOWUP_CATEGORIES,
   get as getFollowup,
   resolve,
   move
@@ -45,6 +46,39 @@ export async function startFollowupView() {
 }
 
 // ---------- rendering ----------
+function renderCategoryBadge(category) {
+  const root = $('#fu-category-badge');
+  if (!root) return;
+
+  if (category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL) {
+    root.textContent = 'No-Show Call';
+    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200';
+    root.classList.remove('hidden');
+  } else if (category === FOLLOWUP_CATEGORIES.PENDING_REPORTS) {
+    root.textContent = 'Pending Reports';
+    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200';
+    root.classList.remove('hidden');
+  } else {
+    root.textContent = '';
+    root.className = 'hidden';
+  }
+}
+
+function renderContextNote(note) {
+  const root = $('#fu-context-note');
+  if (!root) return;
+
+  const trimmed = (note || '').trim();
+  if (!trimmed) {
+    root.textContent = '';
+    root.classList.add('hidden');
+    return;
+  }
+
+  root.textContent = trimmed;
+  root.classList.remove('hidden');
+}
+
 function render() {
   const f = state.fu;
 
@@ -55,6 +89,9 @@ function render() {
   setText('#fu-interval', intervalLabel(f.intervalDays));
   setText('#fu-status', statusLabel(f.status));
   setText('#fu-status-inline', statusLabel(f.status));
+
+  renderCategoryBadge(f.category);
+  renderContextNote(f.note);
 
   const rel = $('#fu-due-rel');
   if (rel) {
@@ -145,7 +182,7 @@ function setText(sel, value) {
 }
 
 function intervalLabel(days) {
-  const map = { 7: '1 week', 15: '15 days', 30: '1 month', 60: '2 months', 90: '3 months', 180: '6 months', 365: '12 months' };
+  const map = { 3: '3 days', 7: '1 week', 15: '15 days', 30: '1 month', 60: '2 months', 90: '3 months', 180: '6 months', 365: '12 months' };
   return map[days] || (days ? `${days} days` : '—');
 }
 

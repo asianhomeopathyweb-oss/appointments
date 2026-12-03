@@ -89,8 +89,11 @@ async function loadSchedule(clinicId) {
 function renderHeader() {
   const dateEl = $('#day-date');
   const subEl = $('#day-sub');
+  const dInput = $('#desktop-date-picker-input');
 
   if (dateEl) dateEl.textContent = fmtDate(state.dateISO);
+  if (dInput) dInput.value = state.dateISO;
+
   if (subEl) {
     const total = state.appointments.filter((a) => a.status !== 'cancelled').length;
     const seen = state.appointments.filter((a) => a.status === 'seen').length;
@@ -114,16 +117,16 @@ function renderHeader() {
       const dayNum = d.getDate();
 
       const cls = isSelected
-        ? 'bg-ink text-white shadow-md'
+        ? 'bg-ink text-white shadow-sm'
         : isTodayDate
           ? 'bg-accent-soft text-accent'
           : 'bg-transparent text-ink-mute hover:bg-surface-hover hover:text-ink';
 
       return `
         <button type="button" data-day="${iso}"
-          class="flex-1 flex flex-col items-center justify-center min-w-[55px] md:min-w-[60px] h-[52px] md:h-[56px] rounded-xl transition-all ${cls}">
+          class="flex-1 flex flex-col items-center justify-center min-w-[50px] md:min-w-[56px] h-[44px] md:h-[48px] rounded-xl transition-all ${cls}">
           <span class="text-[9px] font-bold tracking-widest uppercase opacity-70">${dayName}</span>
-          <span class="text-[15px] md:text-[16px] font-bold tnum leading-none mt-1">${dayNum}</span>
+          <span class="text-[14px] md:text-[15px] font-bold tnum leading-none mt-0.5">${dayNum}</span>
         </button>`;
     }).join('');
 
@@ -144,14 +147,14 @@ function renderGrid() {
   if (!tableRoot || !mobileRoot) return;
 
   if (!state.schedule) {
-    tableRoot.innerHTML = `<tr><td colspan="5" class="p-10 text-center text-ink-mute">No schedule set up.</td></tr>`;
-    mobileRoot.innerHTML = `<div class="p-10 text-center text-ink-mute">No schedule set up.</div>`;
+    tableRoot.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-ink-mute">No schedule set up.</td></tr>`;
+    mobileRoot.innerHTML = `<div class="p-8 text-center text-ink-mute">No schedule set up.</div>`;
     return;
   }
 
   if (!isDayOpen(state.schedule, state.dateISO)) {
-    tableRoot.innerHTML = `<tr><td colspan="5" class="p-10 text-center text-ink-mute">Clinic is closed on this day.</td></tr>`;
-    mobileRoot.innerHTML = `<div class="p-10 text-center text-ink-mute">Clinic is closed on this day.</div>`;
+    tableRoot.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-ink-mute">Clinic is closed on this day.</td></tr>`;
+    mobileRoot.innerHTML = `<div class="p-8 text-center text-ink-mute">Clinic is closed on this day.</div>`;
     return;
   }
 
@@ -168,12 +171,12 @@ function renderGrid() {
     if (appts.length === 0) {
       tableHtml += `
         <tr class="hover:bg-surface-hover/30 transition-colors group cursor-pointer" data-empty-slot="${slot}">
-          <td class="px-4 md:px-6 py-3 md:py-4 text-[13px] md:text-[14px] font-bold text-ink whitespace-nowrap">${fmtSlot(slot)}</td>
-          <td colspan="4" class="px-4 md:px-6 py-3 md:py-4 text-[13px] md:text-[14px] text-ink-faint italic group-hover:text-accent">Click to book...</td>
+          <td class="px-4 md:px-6 py-2.5 md:py-3 text-[13px] font-bold text-ink whitespace-nowrap">${fmtSlot(slot)}</td>
+          <td colspan="3" class="px-4 md:px-6 py-2.5 md:py-3 text-[13px] text-ink-faint italic group-hover:text-accent">Click to book...</td>
         </tr>`;
 
       mobileHtml += `
-        <div class="flex items-center gap-3 px-4 py-3 hover:bg-surface-hover/30 transition-colors cursor-pointer border-b border-hairline last:border-0" data-empty-slot="${slot}">
+        <div class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover/30 transition-colors cursor-pointer border-b border-hairline last:border-0" data-empty-slot="${slot}">
           <div class="w-[60px] shrink-0 text-[13px] font-bold text-ink whitespace-nowrap">${fmtSlot(slot)}</div>
           <div class="flex-1 text-[13px] text-ink-faint italic">Click to book...</div>
         </div>`;
@@ -186,20 +189,19 @@ function renderGrid() {
 
         let statusBadge = '';
         if (isCancelled) {
-          statusBadge = `<span class="text-[11px] md:text-[13px] font-bold text-red-500 uppercase">Cancelled</span>`;
+          statusBadge = `<span class="text-[11px] md:text-[12px] font-bold text-red-500 uppercase">Cancelled</span>`;
         } else if (isSeen) {
           statusBadge = hasInvoice
-            ? `<span class="text-[11px] md:text-[13px] font-bold text-emerald-600 uppercase">Completed</span>`
-            : `<span class="text-[11px] md:text-[13px] font-bold text-orange-500 uppercase flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i> Unpaid</span>`;
+            ? `<span class="text-[11px] md:text-[12px] font-bold text-emerald-600 uppercase">Completed</span>`
+            : `<span class="text-[11px] md:text-[12px] font-bold text-orange-500 uppercase flex items-center justify-end gap-1"><i class="bi bi-exclamation-circle-fill"></i> Unpaid</span>`;
         } else {
-          const cancelBtn = `<button data-action="cancel" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
-            <i class="bi bi-x-circle-fill"></i> Cancel
-          </button>`;
-          const deleteBtn = userIsAdmin
+          const endActionBtn = userIsAdmin
             ? `<button data-action="delete" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
                  <i class="bi bi-trash-fill"></i> Delete
                </button>`
-            : '';
+            : `<button data-action="cancel" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+                 <i class="bi bi-x-circle-fill"></i> Cancel
+               </button>`;
 
           statusBadge = `
             <div class="hidden md:flex flex-nowrap gap-1.5 justify-end">
@@ -212,35 +214,31 @@ function renderGrid() {
                <button data-action="reschedule" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
                  <i class="bi bi-clock-fill"></i> Reschedule
                </button>
-               ${cancelBtn}
-               ${deleteBtn}
+               ${endActionBtn}
             </div>`;
         }
 
         tableHtml += `
           <tr class="hover:bg-surface-hover/30 transition-colors border-b border-hairline cursor-pointer group" data-appt-id="${a.id}">
-            <td class="px-4 md:px-6 py-2.5 md:py-3 whitespace-nowrap text-[13px] font-bold text-ink ${isCancelled ? 'opacity-50' : ''}">
+            <td class="px-4 md:px-6 py-2 md:py-2.5 whitespace-nowrap text-[13px] font-bold text-ink ${isCancelled ? 'opacity-50' : ''}">
               ${fmtSlot(slot)} – ${fmtSlot(addSlot(slot, state.schedule.slotMinutes, a.durationSlots || 1))}
             </td>
-            <td class="hidden md:table-cell px-2 py-3 whitespace-nowrap">
+            <td class="hidden md:table-cell px-2 py-2.5 whitespace-nowrap">
               <div class="flex gap-1 ${isCancelled ? 'opacity-50' : ''}">
                 <span class="px-2 py-0.5 rounded bg-blue-500 text-white text-[9px] font-bold uppercase tracking-wider">${a.type === 'new' ? 'New' : 'F/U'}</span>
                 <span class="px-2 py-0.5 rounded bg-pink-500 text-white text-[9px] font-bold uppercase tracking-wider">${a.mode || 'Visit'}</span>
               </div>
             </td>
-            <td class="px-4 md:px-6 py-2.5 md:py-3 text-[14px] font-bold text-ink group-hover:text-accent transition-colors ${isCancelled ? 'opacity-50 line-through' : ''}">
+            <td class="px-4 md:px-6 py-2 md:py-2.5 text-[14px] font-bold text-ink group-hover:text-accent transition-colors ${isCancelled ? 'opacity-50 line-through' : ''}">
               ${esc(a.patientName)}
             </td>
-            <td class="hidden md:table-cell px-4 py-3 text-[13px] text-ink-mute whitespace-nowrap ${isCancelled ? 'opacity-50' : ''}">
-              ${esc(a.patientPhone || '—')}
-            </td>
-            <td class="px-4 md:px-6 py-2.5 md:py-3 text-right">
+            <td class="px-4 md:px-6 py-2 md:py-2.5 text-right">
                ${statusBadge}
             </td>
           </tr>`;
 
         mobileHtml += `
-          <div class="flex items-center gap-3 px-4 py-3 hover:bg-surface-hover/30 transition-colors cursor-pointer group border-b border-hairline last:border-0 ${isSeen && hasInvoice ? 'opacity-50 grayscale' : ''}" data-appt-id="${a.id}">
+          <div class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover/30 transition-colors cursor-pointer group border-b border-hairline last:border-0 ${isSeen && hasInvoice ? 'opacity-50 grayscale' : ''}" data-appt-id="${a.id}">
             <div class="w-[60px] shrink-0 text-[13px] font-bold text-ink whitespace-nowrap ${isCancelled ? 'opacity-50' : ''}">
               ${fmtSlot(slot)}
             </div>
@@ -390,7 +388,7 @@ function wireBillingPromptModal() {
 }
 
 // ============================================================
-// CALLS PANEL
+// CALLS PANEL (Desktop + Mobile Vertical)
 // ============================================================
 
 function startCallsSubscription() {
@@ -424,14 +422,41 @@ async function loadCallsPanel() {
   // no-op
 }
 
+function getCallMeta(c, type) {
+  const isProblem = type === 'problem';
+  let timeStr = '—';
+  let dateStr = '';
+
+  if (isProblem) {
+    if (c.createdAt && typeof c.createdAt.seconds === 'number') {
+      const d = new Date(c.createdAt.seconds * 1000);
+      timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      dateStr = `${String(d.getDate()).padStart(2, '0')} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]}`;
+    }
+  } else {
+    timeStr = fmtSlot(c.slot);
+    dateStr = fmtDate(c.date);
+  }
+
+  const timeDateLine = dateStr ? `${timeStr} · ${dateStr}` : timeStr;
+  const phoneStr = c.patientPhone ? String(c.patientPhone).trim() : '';
+  const reasonStr = isProblem ? (c.reason || 'No reason') : 'Scheduled Call';
+
+  return { isProblem, timeDateLine, phoneStr, reasonStr };
+}
+
 function renderCallsPanel() {
   const root = $('#day-calls-list');
+  const mobileRoot = $('#day-mobile-calls');
   const countEl = $('#calls-panel-count');
-  if (!root) return;
 
   const problem = state.pendingCalls.problem || [];
   const scheduled = state.pendingCalls.scheduled || [];
-  const total = problem.length + scheduled.length;
+  const merged = [
+    ...scheduled.map(c => ({ call: c, type: 'scheduled' })),
+    ...problem.map(c => ({ call: c, type: 'problem' }))
+  ];
+  const total = merged.length;
 
   if (countEl) {
     countEl.textContent = total;
@@ -439,92 +464,105 @@ function renderCallsPanel() {
     else countEl.classList.add('hidden');
   }
 
-  if (total === 0) {
-    root.innerHTML = `<div class="p-8 text-center text-ink-faint text-[13px]">No pending calls.</div>`;
-    return;
+  if (root) {
+    if (total === 0) {
+      root.innerHTML = `<div class="p-8 text-center text-ink-faint text-[13px]">No pending calls.</div>`;
+    } else {
+      const html = [];
+
+      if (scheduled.length > 0) {
+        html.push(`
+          <div class="px-4 py-1.5 bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
+            <div class="text-[10px] font-bold tracking-widest uppercase text-blue-700 flex items-center gap-1.5">
+              <i class="bi bi-telephone-fill"></i> Scheduled Calls · ${scheduled.length}
+            </div>
+          </div>
+        `);
+        scheduled.forEach(c => html.push(renderCallRow(c, 'scheduled')));
+      }
+
+      if (problem.length > 0) {
+        html.push(`
+          <div class="px-4 py-1.5 bg-pink-50 border-b border-pink-100 sticky top-0 z-10">
+            <div class="text-[10px] font-bold tracking-widest uppercase text-pink-700 flex items-center gap-1.5">
+              <i class="bi bi-exclamation-triangle-fill"></i> Problem Calls · ${problem.length}
+            </div>
+          </div>
+        `);
+        problem.forEach(c => html.push(renderCallRow(c, 'problem')));
+      }
+
+      root.innerHTML = html.join('');
+    }
   }
 
-  const html = [];
-
-  if (scheduled.length > 0) {
-    html.push(`
-      <div class="px-4 py-2 bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
-        <div class="text-[10px] font-bold tracking-widest uppercase text-blue-700 flex items-center gap-1.5">
-          <i class="bi bi-telephone-fill"></i> Scheduled Calls · ${scheduled.length}
-        </div>
-      </div>
-    `);
-    scheduled.forEach(c => {
-      html.push(renderCallRow(c, 'scheduled'));
-    });
+  if (mobileRoot) {
+    if (total === 0) {
+      mobileRoot.innerHTML = `<div class="py-3 px-4 text-center text-ink-faint text-[12px]">No pending calls.</div>`;
+    } else {
+      mobileRoot.innerHTML = merged.map(({ call, type }) => renderMobileCallRow(call, type)).join('');
+    }
   }
 
-  if (problem.length > 0) {
-    html.push(`
-      <div class="px-4 py-2 bg-pink-50 border-b border-pink-100 sticky top-0 z-10">
-        <div class="text-[10px] font-bold tracking-widest uppercase text-pink-700 flex items-center gap-1.5">
-          <i class="bi bi-exclamation-triangle-fill"></i> Problem Calls · ${problem.length}
-        </div>
-      </div>
-    `);
-    problem.forEach(c => {
-      html.push(renderCallRow(c, 'problem'));
-    });
-  }
-
-  root.innerHTML = html.join('');
-
-  root.querySelectorAll('[data-call-id]').forEach(el => {
-    el.addEventListener('click', () => {
-      const type = el.getAttribute('data-type');
-      const id = el.getAttribute('data-call-id');
-      const arr = type === 'problem' ? state.pendingCalls.problem : state.pendingCalls.scheduled;
-      const call = (arr || []).find(c => c.id === id);
-      if (call) openCallActionModal(call);
+  [root, mobileRoot].forEach(container => {
+    if (!container) return;
+    container.querySelectorAll('[data-call-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        const type = el.getAttribute('data-type');
+        const id = el.getAttribute('data-call-id');
+        const arr = type === 'problem' ? state.pendingCalls.problem : state.pendingCalls.scheduled;
+        const call = (arr || []).find(c => c.id === id);
+        if (call) openCallActionModal(call);
+      });
     });
   });
 }
 
 function renderCallRow(c, type) {
-  const isProblem = type === 'problem';
-  let timeStr = '';
-  let dateStr = '';
-
-  if (isProblem) {
-    if (c.createdAt && typeof c.createdAt.seconds === 'number') {
-      const d = new Date(c.createdAt.seconds * 1000);
-      timeStr = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-      dateStr = `${String(d.getDate()).padStart(2,'0')} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]}`;
-    } else {
-      timeStr = '—';
-      dateStr = '';
-    }
-  } else {
-    timeStr = fmtSlot(c.slot);
-    dateStr = fmtDate(c.date);
-  }
-
-  const subtitle = isProblem
-    ? (c.reason || 'No reason')
-    : 'Scheduled Call';
-
+  const { isProblem, timeDateLine, phoneStr, reasonStr } = getCallMeta(c, type);
   const leftBorder = isProblem ? 'border-l-[3px] border-l-pink-400' : 'border-l-[3px] border-l-blue-400';
   const badgeCls = isProblem ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700';
   const badgeLabel = isProblem ? 'P' : 'S';
 
   return `
-    <div class="flex items-start gap-3 px-4 py-3 ${leftBorder} hover:bg-surface-hover cursor-pointer transition-colors border-b border-hairline/50 last:border-b-0" data-call-id="${c.id}" data-type="${type}">
-      <div class="w-[50px] shrink-0 pt-0.5">
-        <div class="text-[12px] font-bold text-ink tnum">${timeStr}</div>
-        <div class="text-[10px] text-ink-faint tnum">${dateStr}</div>
-      </div>
-      <div class="flex-1 min-w-0">
+    <div class="flex items-start justify-between gap-2.5 px-4 py-2.5 ${leftBorder} hover:bg-surface-hover cursor-pointer transition-colors border-b border-hairline/50 last:border-b-0" data-call-id="${c.id}" data-type="${type}">
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-semibold text-ink-faint tnum truncate">${esc(timeDateLine)}</span>
+          ${phoneStr
+            ? `<span class="text-[11px] font-bold text-teal-700 tnum shrink-0"><i class="bi bi-telephone text-[10px] mr-0.5"></i>${esc(phoneStr)}</span>`
+            : `<span class="text-[10.5px] italic text-ink-faint shrink-0">No phone</span>`}
+        </div>
         <div class="text-[13.5px] font-bold text-ink truncate">${esc(c.patientName)}</div>
-        <div class="text-[11px] text-ink-mute truncate">${esc(subtitle)}</div>
+        <div class="text-[11px] text-ink-faint truncate">${esc(reasonStr)}</div>
       </div>
-      <div class="shrink-0">
+      <div class="shrink-0 pt-0.5">
         <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${badgeCls}">${badgeLabel}</span>
       </div>
+    </div>`;
+}
+
+function renderMobileCallRow(c, type) {
+  const { isProblem, timeDateLine, phoneStr, reasonStr } = getCallMeta(c, type);
+  const leftBorder = isProblem ? 'border-l-[3px] border-l-pink-400' : 'border-l-[3px] border-l-blue-400';
+  const badgeCls = isProblem ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700';
+  const badgeLabel = isProblem ? 'P' : 'S';
+
+  return `
+    <div class="w-full flex items-center justify-between gap-2 px-3 py-1.5 ${leftBorder} active:bg-surface-hover cursor-pointer transition-colors" data-call-id="${c.id}" data-type="${type}">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold text-ink-faint tnum truncate">${esc(timeDateLine)}</span>
+          ${phoneStr
+            ? `<span class="text-[10.5px] font-bold text-teal-700 tnum shrink-0">${esc(phoneStr)}</span>`
+            : `<span class="text-[10px] italic text-ink-faint shrink-0">No phone</span>`}
+        </div>
+        <div class="flex items-baseline gap-1.5 min-w-0">
+          <span class="text-[12.5px] font-bold text-ink truncate">${esc(c.patientName)}</span>
+          <span class="text-[10.5px] text-ink-faint truncate shrink-0">· ${esc(reasonStr)}</span>
+        </div>
+      </div>
+      <span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${badgeCls}">${badgeLabel}</span>
     </div>`;
 }
 
@@ -876,13 +914,9 @@ function wireNavButtons() {
 }
 
 function wireDatePickers() {
-  const dBtn = $('#desktop-date-picker-btn');
   const dInput = $('#desktop-date-picker-input');
-  if (dBtn && dInput) {
-    dBtn.addEventListener('click', () => {
-      dInput.value = state.dateISO;
-      try { dInput.showPicker && dInput.showPicker(); } catch {}
-    });
+  if (dInput) {
+    dInput.value = state.dateISO;
     dInput.addEventListener('change', (e) => {
       if (e.target.value) goDate(e.target.value);
     });
@@ -891,6 +925,8 @@ function wireDatePickers() {
 
 function goDate(iso) {
   state.dateISO = iso;
+  const dInput = $('#desktop-date-picker-input');
+  if (dInput) dInput.value = iso;
   const url = new URL(location.href);
   url.searchParams.set('date', iso);
   history.replaceState(null, '', url);

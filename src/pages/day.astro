@@ -2,69 +2,71 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Day">
-  <div class="w-full max-w-[1600px] mx-auto px-4 md:px-8 py-4 md:py-6 flex flex-col h-[calc(100vh-52px)] bg-surface overflow-hidden">
+  <div class="w-full max-w-[1600px] mx-auto px-3 md:px-8 py-2.5 md:py-4 flex flex-col h-[calc(100vh-52px)] bg-surface overflow-hidden">
 
-    <!-- Header (Shared Mobile & Desktop) -->
-    <div class="flex flex-col gap-3 mb-4 md:mb-6 shrink-0">
+    <!-- Compact Header (Shared Mobile & Desktop) -->
+    <div class="flex flex-col gap-2 mb-2.5 md:mb-3.5 shrink-0">
       <!-- Date Strip -->
       <div class="flex items-center gap-1.5 md:gap-2 w-full">
-        <button id="day-prev" class="w-8 h-8 md:w-10 md:h-10 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
-          <i class="bi bi-chevron-left text-[14px] md:text-[16px]"></i>
+        <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
+          <i class="bi bi-chevron-left text-[13px] md:text-[15px]"></i>
         </button>
         
-        <div id="day-strip" class="flex-1 flex gap-1.5 md:gap-2 bg-white border border-hairline p-1.5 rounded-2xl shadow-sm overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
+        <div id="day-strip" class="flex-1 flex gap-1 md:gap-1.5 bg-white border border-hairline p-1 rounded-xl md:rounded-2xl shadow-sm overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
         
-        <button id="day-next" class="w-8 h-8 md:w-10 md:h-10 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
-          <i class="bi bi-chevron-right text-[14px] md:text-[16px]"></i>
+        <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
+          <i class="bi bi-chevron-right text-[13px] md:text-[15px]"></i>
         </button>
         
         <!-- Date Picker Button -->
-        <div class="relative w-8 h-8 md:w-10 md:h-10 shrink-0 ml-1">
-          <button id="desktop-date-picker-btn" class="w-full h-full grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
-            <i class="bi bi-calendar-event text-[14px] md:text-[16px]"></i>
+        <div class="relative w-8 h-8 md:w-9 md:h-9 shrink-0 ml-0.5">
+          <button id="desktop-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
+            class="pointer-events-none w-full h-full grid place-items-center rounded-full bg-white border border-hairline shadow-sm text-ink-mute transition-all">
+            <i class="bi bi-calendar-event text-[13px] md:text-[15px]"></i>
           </button>
-          <input type="date" id="desktop-date-picker-input" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" tabindex="-1" />
+          <input type="date" id="desktop-date-picker-input" aria-label="Pick a date"
+            onclick="try { this.showPicker && this.showPicker(); } catch {}"
+            class="peer absolute inset-0 z-10 opacity-0 cursor-pointer w-full h-full [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" />
         </div>
 
         <!-- Quick Add Call Button -->
-        <button id="quick-add-call-btn" class="h-8 md:h-10 shrink-0 px-3 md:px-4 rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all flex items-center justify-center gap-1.5 ml-1">
-          <i class="bi bi-telephone-plus text-[14px] md:text-[16px]"></i>
+        <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-2.5 md:px-3.5 rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all flex items-center justify-center gap-1.5 ml-0.5">
+          <i class="bi bi-telephone-plus text-[13px] md:text-[15px]"></i>
           <span class="hidden md:inline text-[12px] md:text-[13px] font-bold">Call</span>
         </button>
       </div>
 
       <!-- Date Title -->
       <div class="flex items-center justify-between px-1">
-        <div class="flex items-center gap-3">
-          <div class="text-[20px] md:text-[22px] font-bold text-ink tracking-tight" id="day-date">—</div>
-          <div class="text-[12px] md:text-[13px] font-medium text-ink-faint px-3 py-1 bg-surface-hover rounded-full" id="day-sub">—</div>
+        <div class="flex items-center gap-2.5">
+          <div class="text-[17px] md:text-[20px] font-bold text-ink tracking-tight" id="day-date">—</div>
+          <div class="text-[11px] md:text-[12px] font-medium text-ink-faint px-2.5 py-0.5 bg-surface-hover rounded-full" id="day-sub">—</div>
         </div>
-        <button id="day-today" class="text-[12px] md:text-[13px] font-bold text-accent hover:underline hidden">Go to Today</button>
+        <button id="day-today" type="button" class="text-[12px] md:text-[13px] font-bold text-accent hover:underline hidden">Go to Today</button>
       </div>
     </div>
 
     <!-- Main Workspace -->
-    <div class="flex flex-col md:flex-row gap-4 md:gap-6 flex-1 min-h-0">
+    <div class="flex flex-col md:flex-row gap-3 md:gap-5 flex-1 min-h-0">
       
-      <!-- LEFT: Schedule Table -->
-      <div class="flex-1 bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden flex flex-col">
+      <!-- LEFT: Schedule Table + Mobile Compact Calls -->
+      <div class="flex-1 bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden flex flex-col min-h-0">
         <div class="overflow-x-auto overflow-y-auto flex-1">
           
           <table class="hidden md:table w-full text-left border-collapse">
             <thead class="sticky top-0 bg-surface-hover z-10 border-b border-hairline">
               <tr>
-                <th class="px-4 md:px-6 py-3 md:py-4 text-[10px] md:text-[12px] font-bold tracking-widest text-ink-mute uppercase w-[140px] md:w-[160px]">Time</th>
-                <th class="hidden md:table-cell px-2 py-3 md:py-4 text-[10px] md:text-[12px] font-bold tracking-widest text-ink-mute uppercase w-[100px]">Type</th>
-                <th class="px-4 md:px-6 py-3 md:py-4 text-[10px] md:text-[12px] font-bold tracking-widest text-ink-mute uppercase">Patient</th>
-                <th class="hidden md:table-cell px-4 py-3 md:py-4 text-[10px] md:text-[12px] font-bold tracking-widest text-ink-mute uppercase w-[110px]">Phone</th>
-                <th class="px-4 md:px-6 py-3 md:py-4 text-[10px] md:text-[12px] font-bold tracking-widest text-ink-mute uppercase text-right w-[340px]">Actions</th>
+                <th class="px-4 md:px-6 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase w-[140px] md:w-[160px]">Time</th>
+                <th class="hidden md:table-cell px-2 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase w-[100px]">Type</th>
+                <th class="px-4 md:px-6 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase">Patient</th>
+                <th class="px-4 md:px-6 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase text-right w-[340px]">Actions</th>
               </tr>
             </thead>
             <tbody id="day-grid" class="divide-y divide-hairline"></tbody>
           </table>
 
           <div class="md:hidden flex flex-col w-full">
-            <div class="sticky top-0 bg-surface-hover z-10 border-b border-hairline flex items-center px-4 py-3 gap-3">
+            <div class="sticky top-0 bg-surface-hover z-10 border-b border-hairline flex items-center px-4 py-2 gap-3">
               <div class="w-[60px] shrink-0 text-[10px] font-bold tracking-widest text-ink-mute uppercase">Time</div>
               <div class="flex-1 text-[10px] font-bold tracking-widest text-ink-mute uppercase">Patient</div>
               <div class="shrink-0 text-right text-[10px] font-bold tracking-widest text-ink-mute uppercase">Type</div>
@@ -73,11 +75,19 @@ import AppLayout from '../layouts/AppLayout.astro';
           </div>
 
         </div>
+
+        <!-- Mobile-only Pending Calls (Compact Full-Width Vertical List) -->
+        <div class="md:hidden border-t border-hairline bg-white shrink-0 w-full">
+          <div class="px-3.5 py-1 bg-surface-hover/70 border-b border-hairline flex items-center justify-between">
+            <span class="text-[9.5px] font-bold uppercase tracking-widest text-ink-mute">Pending Calls</span>
+          </div>
+          <div id="day-mobile-calls" class="w-full max-h-[116px] overflow-y-auto divide-y divide-hairline/60"></div>
+        </div>
       </div>
 
       <!-- RIGHT: Calls Panel (Desktop Only) -->
-      <div class="hidden md:flex w-[300px] shrink-0 flex-col bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden">
-        <div class="border-b border-hairline bg-surface-hover/30 shrink-0 flex items-center justify-between px-4 py-3">
+      <div class="hidden md:flex w-[320px] shrink-0 flex-col bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden">
+        <div class="border-b border-hairline bg-surface-hover/30 shrink-0 flex items-center justify-between px-4 py-2.5">
           <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase">Pending Calls</div>
           <div id="calls-panel-count" class="text-[11px] font-bold text-accent bg-accent-soft px-2 py-0.5 rounded-full hidden">0</div>
         </div>

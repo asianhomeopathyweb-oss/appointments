@@ -152,9 +152,13 @@ async function loadData() {
       .filter((x) => x.deleted !== true);
 
     state.appointments = allAppts;
-    state.callAppts = allAppts.filter((x) => x.mode === 'call');
-    state.followUps = fus.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.deleted !== true);
-    state.calls = cls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.deleted !== true);
+    state.callAppts = allAppts.filter((x) => x.mode === 'call' && x.status !== 'cancelled');
+    state.followUps = fus.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((x) => x.deleted !== true && x.status !== 'cancelled');
+    state.calls = cls.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((x) => x.deleted !== true);
 
     const pMap = new Map();
     pts.docs.forEach((d) => {
@@ -186,7 +190,13 @@ function renderAppointmentList() {
   rangeAppts.sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
   list.innerHTML = rangeAppts
     .map(
-      (a) => `
+      (a) => {
+        const statusCls = a.status === 'seen'
+          ? 'bg-emerald-100 text-emerald-700'
+          : a.status === 'cancelled'
+            ? 'bg-red-100 text-red-700'
+            : 'bg-surface-hover text-ink-mute';
+        return `
       <div data-href="/appointment?id=${encodeURIComponent(a.id)}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover transition-colors border-b border-hairline/50 last:border-b-0 cursor-pointer">
         <div class="w-[70px] shrink-0">
           <div class="text-[12px] font-bold text-ink tnum">${esc(fmtSlot(a.slot))}</div>
@@ -196,10 +206,11 @@ function renderAppointmentList() {
           <div class="text-[13.5px] font-semibold text-ink truncate">${esc(a.patientName)}</div>
           <div class="flex gap-1 mt-0.5">
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.mode === 'call' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'}">${esc(a.mode || 'Visit')}</span>
-            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.status === 'seen' ? 'bg-emerald-100 text-emerald-700' : 'bg-surface-hover text-ink-mute'}">${esc(a.status)}</span>
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${statusCls}">${esc(a.status)}</span>
           </div>
         </div>
-      </div>`
+      </div>`;
+      }
     )
     .join('');
 
@@ -331,11 +342,11 @@ function renderCallsMobile() {
   renderCallRows(targetEl, merged);
 }
 
-function renderNewPatientSources(rangeAppts) {
+function renderNewPatientSources(activeAppts) {
   const root = $('#dash-new-sources');
   if (!root) return;
 
-  const newAppts = rangeAppts.filter((a) => a.type === 'new');
+  const newAppts = activeAppts.filter((a) => a.type === 'new');
   if (newAppts.length === 0) {
     root.innerHTML = `<div class="text-[12px] text-ink-faint">No new patients in this range.</div>`;
     return;
@@ -380,13 +391,14 @@ function render() {
   const today = todayISO();
 
   const rangeAppts = state.appointments.filter((a) => a.date >= start && a.date <= end);
+  const activeAppts = rangeAppts.filter((a) => a.status !== 'cancelled');
 
-  const total = rangeAppts.length;
-  const seen = rangeAppts.filter((a) => a.status === 'seen').length;
-  const newPts = rangeAppts.filter((a) => a.type === 'new').length;
-  const pendingFu = state.followUps.filter((f) => f.dueDate >= start && f.dueDate <= end && f.status === 'pending').length;
+  const total = activeAppts.length;
+  const seen = activeAppts.filter((a) => a.status === 'seen').length;
+  const newPts = activeAppts.filter((a) => a.type === 'new').length;
+  const followupAppts = activeAppts.filter((a) => a.type === 'followup').length;
 
-  const unpaid = rangeAppts.filter(
+  const unpaid = activeAppts.filter(
     (a) =>
       a.status === 'seen' &&
       !(a.notes && (a.notes.includes('Invoice:') || a.notes.includes('[No Bill]')))
@@ -409,7 +421,7 @@ function render() {
   if ($('#stat-total')) $('#stat-total').textContent = total;
   if ($('#stat-seen')) $('#stat-seen').textContent = seen;
   if ($('#stat-new')) $('#stat-new').textContent = newPts;
-  if ($('#stat-fu')) $('#stat-fu').textContent = pendingFu;
+  if ($('#stat-fu')) $('#stat-fu').textContent = followupAppts;
   if ($('#stat-unpaid')) $('#stat-unpaid').textContent = unpaid;
   if ($('#stat-calls')) $('#stat-calls').textContent = totalCalls;
   if ($('#stat-calls-sub')) {
@@ -422,15 +434,15 @@ function render() {
   renderAppointmentList();
   renderCallsFiltered();
   renderCallsMobile();
-  renderNewPatientSources(rangeAppts);
+  renderNewPatientSources(activeAppts);
 
-  // Last 7 Days Trend
+  // Last 7 Days Trend (exclude cancelled)
   const trendEl = $('#dash-trend');
   if (trendEl) {
     const last7 = [];
     for (let i = 6; i >= 0; i--) {
       const d = addDays(today, -i);
-      const count = state.appointments.filter((a) => a.date === d).length;
+      const count = state.appointments.filter((a) => a.date === d && a.status !== 'cancelled').length;
       last7.push({ date: d, count });
     }
     const maxTrend = Math.max(...last7.map((x) => x.count), 1);
@@ -449,13 +461,13 @@ function render() {
       .join('');
   }
 
-  // New vs Returning Mix
+  // New vs Returning Mix (active appointments only)
   let newCount = 0;
   let returningCount = 0;
 
-  const uniquePatients = new Set(rangeAppts.map((a) => a.patientId).filter(Boolean));
+  const uniquePatients = new Set(activeAppts.map((a) => a.patientId).filter(Boolean));
   uniquePatients.forEach((pId) => {
-    const apptsForP = rangeAppts.filter((a) => a.patientId === pId);
+    const apptsForP = activeAppts.filter((a) => a.patientId === pId);
     const isNew = apptsForP.some((a) => a.type === 'new');
     if (isNew) newCount++;
     else returningCount++;

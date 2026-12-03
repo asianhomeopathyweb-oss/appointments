@@ -15,7 +15,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
       <!-- LEFT COLUMN: Pending Follow-ups -->
       <div id="panel-pending" class="flex-1 flex flex-col h-full min-h-0">
-        
+
         <!-- Premium Floating Date Strip -->
         <div class="flex items-center gap-2 md:gap-3 mb-6 w-full shrink-0">
           <button id="fu-prev" class="w-9 h-9 md:w-10 md:h-10 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
@@ -63,6 +63,19 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
       </div>
 
+    </div>
+  </div>
+
+  <!-- Responsive Modal (visible on both desktop and mobile when opened) -->
+  <div id="fu-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/40 backdrop-blur-[1px]">
+    <div id="fu-modal-card" class="w-full max-w-md bg-white rounded-2xl shadow-xl border border-hairline overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-hairline">
+        <div id="fu-modal-title" class="text-[15px] font-bold text-ink">Follow-up Action</div>
+        <button id="fu-modal-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg text-ink-mute hover:bg-surface-hover">
+          <i class="bi bi-x-lg text-[14px]"></i>
+        </button>
+      </div>
+      <div id="fu-modal-body" class="p-5 text-[13.5px] text-ink"></div>
     </div>
   </div>
 
@@ -125,8 +138,36 @@ import AppLayout from '../layouts/AppLayout.astro';
     function getLatestAction(f) {
       const history = Array.isArray(f.history) ? f.history : [];
       return history.slice().reverse().find((h) =>
-        ['done', 'cancelled', 'superseded', 'moved'].includes(h.action)
-      ) || history[history.length - 1] || { action: 'resolved', note: '' };
+        ['booked', 'done', 'cancelled', 'superseded', 'moved'].includes(h.action)
+      ) || history[history.length - 1] || { action: f.status || 'resolved', note: '' };
+    }
+
+    // ---------- MODAL HELPERS (MOBILE + DESKTOP) ----------
+    export function openFollowupModal(title, htmlBody) {
+      const modal = $('#fu-modal');
+      const titleEl = $('#fu-modal-title');
+      const bodyEl = $('#fu-modal-body');
+      if (!modal || !titleEl || !bodyEl) return;
+      titleEl.textContent = title || 'Follow-up';
+      bodyEl.innerHTML = htmlBody || '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    export function closeFollowupModal() {
+      const modal = $('#fu-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function wireModal() {
+      const modal = $('#fu-modal');
+      const closeBtn = $('#fu-modal-close');
+      closeBtn?.addEventListener('click', closeFollowupModal);
+      modal?.addEventListener('click', (e) => {
+        if (e.target === modal) closeFollowupModal();
+      });
     }
 
     // ---------- RENDER: HEADER & STRIP ----------
@@ -143,7 +184,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     function renderStrip() {
       const root = $('#fu-strip');
       if (!root) return;
-      
+
       const days = [];
       for (let i = 0; i < 7; i++) days.push(addDays(state.dateISO, i - 3));
 
@@ -240,26 +281,31 @@ import AppLayout from '../layouts/AppLayout.astro';
         const action = resolveAction.action;
         let note = resolveAction.note || '';
         const cat = categoryMeta(f.category);
-        
+
         let badgeColor = 'bg-surface-hover text-ink-mute';
         let label = action;
-        
-        if (action === 'done') { 
-          badgeColor = 'bg-emerald-50 text-emerald-700'; 
-          label = 'DONE'; 
-        } else if (action === 'cancelled') { 
-          badgeColor = 'bg-red-50 text-red-700'; 
-          label = 'CANCELLED'; 
-        } else if (action === 'superseded') { 
-          badgeColor = 'bg-blue-50 text-blue-700'; 
-          label = 'VISITED'; 
-        } else if (action === 'moved') { 
-          badgeColor = 'bg-orange-50 text-orange-700'; 
-          label = 'RESCHEDULED'; 
+
+        if (action === 'booked' || f.status === 'booked') {
+          badgeColor = 'bg-indigo-50 text-indigo-700';
+          label = 'BOOKED';
+        } else if (action === 'done') {
+          badgeColor = 'bg-emerald-50 text-emerald-700';
+          label = 'DONE';
+        } else if (action === 'cancelled') {
+          badgeColor = 'bg-red-50 text-red-700';
+          label = 'CANCELLED';
+        } else if (action === 'superseded') {
+          badgeColor = 'bg-blue-50 text-blue-700';
+          label = 'VISITED';
+        } else if (action === 'moved') {
+          badgeColor = 'bg-orange-50 text-orange-700';
+          label = 'RESCHEDULED';
         }
 
         if (!note) {
-          if (action === 'superseded' && resolveAction.to) {
+          if (action === 'booked' || f.status === 'booked') {
+            note = 'Booked appointment';
+          } else if (action === 'superseded' && resolveAction.to) {
             note = `Visited early. Next due: ${fmtDate(resolveAction.to)}`;
           } else if (action === 'moved' && resolveAction.to) {
             note = `Moved to ${fmtDate(resolveAction.to)}`;
@@ -346,7 +392,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
       function setTab(tab) {
         state.activeTab = tab;
-        
+
         if (tab === 'pending') {
           btnPending.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold bg-white text-ink shadow-sm transition-all';
           btnActivity.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold text-ink-mute hover:text-ink transition-all';
@@ -387,6 +433,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       const d = p.get('date');
       if (isValidISO(d)) state.dateISO = d;
 
+      wireModal();
       wireTabs();
       wireNav();
       await load();

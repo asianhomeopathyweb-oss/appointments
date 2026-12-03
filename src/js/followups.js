@@ -3,7 +3,7 @@
 //
 // Follow-ups are reminders that a patient should come back
 // or be contacted. They are NOT appointments — no slot, no order,
-// no status beyond pending / done / cancelled / superseded.
+// no status beyond pending / done / cancelled / superseded / booked.
 //
 // Search approach: single-field queries, filter in JavaScript.
 // Avoids composite indexes. For a clinic with hundreds of
@@ -153,6 +153,30 @@ export async function createFromVisit(appointment, intervalDays, dueDate, option
   return ref.id;
 }
 
+/**
+ * Mark a follow-up as booked when an appointment is scheduled from it.
+ * Removes it from pending follow-ups and logs it under activity.
+ */
+export async function markBooked(id, bookedAppointmentId = null, note = '') {
+  const m = me();
+  const cleanNote = (note || '').trim() || 'Booked appointment';
+  const entry = {
+    at: new Date().toISOString(),
+    by: m.uid,
+    byName: m.name,
+    action: 'booked',
+    note: cleanNote,
+    bookedAppointmentId: bookedAppointmentId || null
+  };
+  await updateDoc(doc(db, 'followUps', id), {
+    status: 'booked',
+    bookedAppointmentId: bookedAppointmentId || null,
+    history: arrayUnion(entry),
+    updatedAt: serverTimestamp()
+  });
+  try { await writeAudit('followup_booked', id); } catch {}
+}
+
 /** Mark a follow-up done or cancelled with a note. */
 export async function resolve(id, status, note) {
   const m = me();
@@ -228,7 +252,7 @@ export async function addNote(id, note) {
 }
 
 // ============================================================
-// NEW: Activity Log
+// Activity Log
 // ============================================================
 
 /**
@@ -242,7 +266,7 @@ export async function addNote(id, note) {
 export async function listRecentActivity(clinicId, limit = 500) {
   const all = await fetchAll(clinicId);
 
-  // Get follow-ups that are no longer pending
+  // Get follow-ups that are no longer pending (done, cancelled, superseded, booked)
   const resolved = all.filter((x) => x.status !== 'pending');
 
   // Sort them by the time they were updated (newest first)

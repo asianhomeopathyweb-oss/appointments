@@ -6,10 +6,10 @@
 
 import { isAdmin } from './lib/auth-guards.js';
 import { getActiveClinicId } from './lib/clinic-context.js';
+import { getCachedClinicCollection } from './lib/clinic-cache.js';
+import { getDateRange, populateDateFilterSelect } from './lib/date-filter.js';
 import { todayISO, addDays, fmtDate, fmtSlot, isoToDate } from './date-utils.js';
 import { esc } from './lib/format.js';
-import { collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { db } from './lib/firebase-init.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -20,7 +20,7 @@ const state = {
   calls: [],        // Problem calls
   callAppts: [],    // Scheduled call-mode appointments
   patientsById: new Map(),
-  currentRange: { start: '', end: '', label: 'Today' }
+  currentRange: { value: 'today', start: '', end: '', label: 'Today' }
 };
 
 export async function startDashboard() {
@@ -30,141 +30,55 @@ export async function startDashboard() {
   }
 
   state.clinicId = getActiveClinicId();
-  await loadData();
+  if (!state.clinicId) return;
 
   const filterEl = $('#dash-filter');
   if (filterEl) {
+    populateDateFilterSelect(filterEl, 'today');
     filterEl.addEventListener('change', () => {
       state.currentRange = getDateRange(filterEl.value);
       render();
     });
   }
 
-  state.currentRange = getDateRange('today');
+  const refreshBtn = $('#dash-refresh');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => {
+      refreshDashboardData();
+    });
+  }
+
+  state.currentRange = getDateRange(filterEl?.value || 'today');
+  await loadData({ forceRefresh: false });
   render();
 }
 
-function getDateRange(filterVal) {
-  const today = new Date();
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const d = today.getDate();
-
-  const fmt = (dateObj) => {
-    const yy = dateObj.getFullYear();
-    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const dd = String(dateObj.getDate()).padStart(2, '0');
-    return `${yy}-${mm}-${dd}`;
-  };
-
-  const startOfWeek = new Date(today);
-  startOfWeek.setDate(d - today.getDay());
-
-  switch (filterVal) {
-    case 'today':
-      return { start: fmt(today), end: fmt(today), label: 'Today' };
-    case 'yesterday': {
-      const yd = new Date(today);
-      yd.setDate(d - 1);
-      return { start: fmt(yd), end: fmt(yd), label: 'Yesterday' };
-    }
-    case 'tomorrow': {
-      const tm = new Date(today);
-      tm.setDate(d + 1);
-      return { start: fmt(tm), end: fmt(tm), label: 'Tomorrow' };
-    }
-    case 'this_week': {
-      const end = new Date(startOfWeek);
-      end.setDate(startOfWeek.getDate() + 6);
-      return { start: fmt(startOfWeek), end: fmt(end), label: 'This Week' };
-    }
-    case 'last_week': {
-      const start = new Date(startOfWeek);
-      start.setDate(start.getDate() - 7);
-      const end = new Date(start);
-      end.setDate(start.getDate() + 6);
-      return { start: fmt(start), end: fmt(end), label: 'Last Week' };
-    }
-    case 'last_7': {
-      const start = new Date(today);
-      start.setDate(d - 6);
-      return { start: fmt(start), end: fmt(today), label: 'Last 7 Days' };
-    }
-    case 'last_15': {
-      const start = new Date(today);
-      start.setDate(d - 14);
-      return { start: fmt(start), end: fmt(today), label: 'Last 15 Days' };
-    }
-    case 'last_21': {
-      const start = new Date(today);
-      start.setDate(d - 20);
-      return { start: fmt(start), end: fmt(today), label: 'Last 21 Days' };
-    }
-    case 'this_month': {
-      const start = new Date(y, m, 1);
-      const end = new Date(y, m + 1, 0);
-      return { start: fmt(start), end: fmt(end), label: 'This Month' };
-    }
-    case 'last_month': {
-      const start = new Date(y, m - 1, 1);
-      const end = new Date(y, m, 0);
-      return { start: fmt(start), end: fmt(end), label: 'Last Month' };
-    }
-    case 'this_quarter': {
-      const q = Math.floor(m / 3);
-      const start = new Date(y, q * 3, 1);
-      const end = new Date(y, (q + 1) * 3, 0);
-      return { start: fmt(start), end: fmt(end), label: 'This Quarter' };
-    }
-    case 'last_quarter': {
-      const q = Math.floor(m / 3) - 1;
-      const start = new Date(y, q * 3, 1);
-      const end = new Date(y, (q + 1) * 3, 0);
-      return { start: fmt(start), end: fmt(end), label: 'Last Quarter' };
-    }
-    case 'this_year':
-      return { start: `${y}-01-01`, end: `${y}-12-31`, label: 'This Year' };
-    case 'last_year':
-      return { start: `${y - 1}-01-01`, end: `${y - 1}-12-31`, label: 'Last Year' };
-    case 'last_365': {
-      const start = new Date(today);
-      start.setDate(d - 364);
-      return { start: fmt(start), end: fmt(today), label: 'Last 365 Days' };
-    }
-    default:
-      return { start: fmt(today), end: fmt(today), label: 'Today' };
-  }
+export async function refreshDashboardData() {
+  await loadData({ forceRefresh: true });
+  render();
 }
 
-async function loadData() {
+async function loadData({ forceRefresh = false } = {}) {
   $('#dash-loading')?.classList.remove('hidden');
   try {
-    const cId = state.clinicId;
     const [appts, fus, cls, pts] = await Promise.all([
-      getDocs(query(collection(db, 'appointments'), where('clinicId', '==', cId))),
-      getDocs(query(collection(db, 'followUps'), where('clinicId', '==', cId))),
-      getDocs(query(collection(db, 'calls'), where('clinicId', '==', cId))),
-      getDocs(query(collection(db, 'patients'), where('clinicId', '==', cId)))
+      getCachedClinicCollection('appointments', { forceRefresh }),
+      getCachedClinicCollection('followUps', { forceRefresh }),
+      getCachedClinicCollection('calls', { forceRefresh }),
+      getCachedClinicCollection('patients', { forceRefresh })
     ]);
 
-    const allAppts = appts.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((x) => x.deleted !== true);
+    const allAppts = appts.filter((x) => x && x.deleted !== true);
 
     state.appointments = allAppts;
     state.callAppts = allAppts.filter((x) => x.mode === 'call' && x.status !== 'cancelled');
-    state.followUps = fus.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((x) => x.deleted !== true && x.status !== 'cancelled');
-    state.calls = cls.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((x) => x.deleted !== true);
+    state.followUps = fus.filter((x) => x && x.deleted !== true && x.status !== 'cancelled');
+    state.calls = cls.filter((x) => x && x.deleted !== true);
 
     const pMap = new Map();
-    pts.docs.forEach((d) => {
-      const data = d.data();
-      if (data.deleted !== true) {
-        pMap.set(d.id, { id: d.id, ...data });
+    pts.forEach((data) => {
+      if (data && data.deleted !== true) {
+        pMap.set(data.id, data);
       }
     });
     state.patientsById = pMap;
@@ -189,14 +103,13 @@ function renderAppointmentList() {
 
   rangeAppts.sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
   list.innerHTML = rangeAppts
-    .map(
-      (a) => {
-        const statusCls = a.status === 'seen'
-          ? 'bg-emerald-100 text-emerald-700'
-          : a.status === 'cancelled'
-            ? 'bg-red-100 text-red-700'
-            : 'bg-surface-hover text-ink-mute';
-        return `
+    .map((a) => {
+      const statusCls = a.status === 'seen'
+        ? 'bg-emerald-100 text-emerald-700'
+        : a.status === 'cancelled'
+          ? 'bg-red-100 text-red-700'
+          : 'bg-surface-hover text-ink-mute';
+      return `
       <div data-href="/appointment?id=${encodeURIComponent(a.id)}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover transition-colors border-b border-hairline/50 last:border-b-0 cursor-pointer">
         <div class="w-[70px] shrink-0">
           <div class="text-[12px] font-bold text-ink tnum">${esc(fmtSlot(a.slot))}</div>
@@ -210,8 +123,7 @@ function renderAppointmentList() {
           </div>
         </div>
       </div>`;
-      }
-    )
+    })
     .join('');
 
   list.querySelectorAll('[data-href]').forEach((row) => {

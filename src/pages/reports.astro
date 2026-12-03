@@ -1,0 +1,212 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Reports">
+  <div class="w-full max-w-[1280px] mx-auto px-4 md:px-8 py-6 flex flex-col min-h-full bg-surface">
+
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+      <div>
+        <div class="text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1">Analytics</div>
+        <div class="flex items-center gap-3">
+          <div class="text-[24px] font-bold text-ink tracking-tight">Reports</div>
+          <div id="rp-range-label" class="text-[12px] font-semibold text-accent bg-accent-soft px-2.5 py-0.5 rounded-full">—</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <label for="report-range" class="text-[12px] font-medium text-ink-mute">Period</label>
+        <select
+          id="report-range"
+          class="h-10 px-4 rounded-xl border border-hairline text-[13px] font-bold text-ink bg-white outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-sm cursor-pointer"
+        ></select>
+      </div>
+    </div>
+
+    <!-- Top Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-hairline p-5 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Total Active Appointments</div>
+          <div id="rp-total-appts" class="text-[32px] font-extrabold text-ink tracking-tight tnum leading-none">—</div>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-surface-hover text-ink-mute grid place-items-center shrink-0">
+          <i class="bi bi-calendar2-check text-[20px]"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-hairline p-5 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-bold tracking-widest text-blue-600 uppercase mb-1.5">Total New Patients</div>
+          <div id="rp-new-pts" class="text-[32px] font-extrabold text-blue-600 tracking-tight tnum leading-none">—</div>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 grid place-items-center shrink-0">
+          <i class="bi bi-person-plus-fill text-[20px]"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-hairline p-5 flex items-center justify-between relative overflow-hidden">
+        <div class="absolute inset-0 bg-orange-50/40 pointer-events-none"></div>
+        <div class="relative z-10">
+          <div class="text-[10.5px] font-bold tracking-widest text-orange-600 uppercase mb-1.5">Total Follow-ups</div>
+          <div id="rp-followups" class="text-[32px] font-extrabold text-orange-600 tracking-tight tnum leading-none">—</div>
+        </div>
+        <div class="relative z-10 w-12 h-12 rounded-2xl bg-orange-100/80 text-orange-600 grid place-items-center shrink-0">
+          <i class="bi bi-arrow-repeat text-[20px]"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Breakdown Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+
+      <!-- LEFT: Type of New Patients -->
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-hairline flex flex-col overflow-hidden">
+        <div class="px-6 py-4 border-b border-hairline bg-surface-hover/30 flex items-center justify-between">
+          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase">Type of New Patients</div>
+          <span class="text-[11px] text-ink-faint">By source</span>
+        </div>
+        <div id="rp-new-sources" class="divide-y divide-hairline/50 flex-1 overflow-y-auto">
+          <div class="p-8 text-center text-ink-faint text-[13px]">Loading…</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Top Referrer & Referrers > 3 -->
+      <div class="lg:col-span-6 flex flex-col gap-6">
+
+        <!-- Who Referred Most -->
+        <div class="bg-white rounded-2xl shadow-sm border border-hairline flex flex-col overflow-hidden">
+          <div class="px-6 py-4 border-b border-hairline bg-surface-hover/30 flex items-center justify-between">
+            <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase">Who Referred Most</div>
+            <span class="text-[11px] text-ink-faint">Top referrer</span>
+          </div>
+          <div id="rp-top-referrers" class="divide-y divide-hairline/50">
+            <div class="p-6 text-center text-ink-faint text-[13px]">Loading…</div>
+          </div>
+        </div>
+
+        <!-- More Than 3 Patients Referred (count > 3) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-hairline flex flex-col flex-1 overflow-hidden">
+          <div class="px-6 py-4 border-b border-hairline bg-surface-hover/30 flex items-center justify-between">
+            <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase">More Than 3 Patients Referred</div>
+            <span class="text-[11px] text-ink-faint">4+ in period</span>
+          </div>
+          <div id="rp-over-three-referrers" class="divide-y divide-hairline/50 flex-1 overflow-y-auto">
+            <div class="p-6 text-center text-ink-faint text-[13px]">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
+    import { esc } from '../js/lib/format.js';
+    import { fetchReportData, wireDateFilter } from '../js/reports.js';
+
+    const $ = (sel) => document.querySelector(sel);
+
+    function renderSources(sources, totalNew) {
+      const root = $('#rp-new-sources');
+      if (!root) return;
+
+      if (!sources || sources.length === 0) {
+        root.innerHTML = `<div class="p-8 text-center text-ink-faint text-[13px]">No new patients in this period.</div>`;
+        return;
+      }
+
+      const denom = totalNew > 0 ? totalNew : 1;
+      root.innerHTML = sources
+        .map(({ source, count }) => {
+          const pct = Math.round((count / denom) * 100);
+          return `
+            <div class="px-6 py-3.5 hover:bg-surface-hover/50 transition-colors flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-3 text-[13.5px]">
+                <span class="font-semibold text-ink truncate">${esc(source)}</span>
+                <span class="font-bold text-ink tnum shrink-0">${count} <span class="text-ink-faint font-normal text-[12px]">(${pct}%)</span></span>
+              </div>
+              <div class="w-full h-1.5 bg-surface-hover rounded-full overflow-hidden">
+                <div class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>`;
+        })
+        .join('');
+    }
+
+    function renderReferrerList(root, rows, emptyText) {
+      if (!root) return;
+
+      if (!rows || rows.length === 0) {
+        root.innerHTML = `<div class="p-6 text-center text-ink-faint text-[13px]">${esc(emptyText)}</div>`;
+        return;
+      }
+
+      // Plain text name only — never linked to a date
+      root.innerHTML = rows
+        .map(
+          ({ name, count }) => `
+            <div class="px-6 py-3.5 hover:bg-surface-hover/50 transition-colors flex items-center justify-between gap-3">
+              <span class="text-[14px] font-semibold text-ink truncate">${esc(name)}</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-surface-hover text-[12px] font-bold text-ink tnum shrink-0">${count}</span>
+            </div>`
+        )
+        .join('');
+    }
+
+    (async () => {
+      await requireAuth();
+      if (!isAdmin()) {
+        location.replace('/day');
+        return;
+      }
+
+      const selectEl = $('#report-range');
+      wireDateFilter(selectEl, async (range) => {
+        if ($('#rp-range-label')) {
+          $('#rp-range-label').textContent = `${range.label} (${range.start} – ${range.end})`;
+        }
+
+        if ($('#rp-total-appts')) $('#rp-total-appts').textContent = '…';
+        if ($('#rp-new-pts')) $('#rp-new-pts').textContent = '…';
+        if ($('#rp-followups')) $('#rp-followups').textContent = '…';
+
+        try {
+          const data = await fetchReportData(range.start, range.end);
+
+          if ($('#rp-total-appts')) $('#rp-total-appts').textContent = String(data.totalAppointments);
+          if ($('#rp-new-pts')) $('#rp-new-pts').textContent = String(data.totalNewPatients);
+          if ($('#rp-followups')) $('#rp-followups').textContent = String(data.totalFollowups);
+
+          renderSources(data.newPatientSources, data.totalNewPatients);
+          renderReferrerList(
+            $('#rp-top-referrers'),
+            data.topReferrers,
+            'No referring patients recorded in this period.'
+          );
+          renderReferrerList(
+            $('#rp-over-three-referrers'),
+            data.overThreeReferrers,
+            'No one referred more than 3 patients in this period.'
+          );
+        } catch (err) {
+          console.error('[reports] failed to load report data', err);
+          if ($('#rp-total-appts')) $('#rp-total-appts').textContent = '—';
+          if ($('#rp-new-pts')) $('#rp-new-pts').textContent = '—';
+          if ($('#rp-followups')) $('#rp-followups').textContent = '—';
+          if ($('#rp-new-sources')) {
+            $('#rp-new-sources').innerHTML = `<div class="p-8 text-center text-red-500 text-[13px]">Failed to load report data.</div>`;
+          }
+          if ($('#rp-top-referrers')) {
+            $('#rp-top-referrers').innerHTML = `<div class="p-6 text-center text-red-500 text-[13px]">Failed to load.</div>`;
+          }
+          if ($('#rp-over-three-referrers')) {
+            $('#rp-over-three-referrers').innerHTML = `<div class="p-6 text-center text-red-500 text-[13px]">Failed to load.</div>`;
+          }
+        }
+      }, 'this_month');
+    })();
+  </script>
+</AppLayout>

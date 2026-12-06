@@ -5,6 +5,7 @@
 export const DATE_FILTER_OPTIONS = [
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
+  { value: 'tomorrow', label: 'Tomorrow' },
   { value: 'last_7_days', label: 'Last 7 days' },
   { value: 'this_week', label: 'This week' },
   { value: 'last_week', label: 'Last week' },
@@ -51,6 +52,11 @@ export function getDateRange(filterVal, baseDate = new Date()) {
     case 'yesterday': {
       const yd = new Date(y, m, d - 1);
       return { value: 'yesterday', label: 'Yesterday', start: formatISO(yd), end: formatISO(yd) };
+    }
+
+    case 'tomorrow': {
+      const tm = new Date(y, m, d + 1);
+      return { value: 'tomorrow', label: 'Tomorrow', start: formatISO(tm), end: formatISO(tm) };
     }
 
     case 'last_7_days': {

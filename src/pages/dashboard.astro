@@ -2,32 +2,28 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Dashboard">
-  <div class="w-full max-w-[1400px] mx-auto px-0 md:px-8 py-0 md:py-4 flex flex-col h-[calc(100vh-52px)] md:h-full bg-surface md:overflow-hidden overflow-y-auto">
+  <div class="w-full max-w-[1400px] mx-auto px-0 md:px-6 py-0 md:py-2 flex flex-col h-[calc(100vh-52px)] md:h-full bg-surface md:overflow-hidden overflow-y-auto">
 
-    <!-- Header (Compact) -->
-    <div class="flex flex-row items-center justify-between gap-4 mb-3 shrink-0 px-4 md:px-0 pt-3 md:pt-0">
-      <div class="text-[22px] md:text-[24px] font-bold text-ink tracking-tight">Dashboard</div>
-      
-      <!-- Central Filter -->
+    <!-- Compact Top Filter Bar -->
+    <div class="flex items-center justify-end gap-2 mb-2 shrink-0 px-3 md:px-0 pt-2 md:pt-0">
       <div class="relative w-auto">
-        <select id="dash-filter" class="w-[140px] md:w-[180px] h-9 md:h-10 px-3 md:px-4 rounded-xl border border-hairline bg-white text-[12px] md:text-[13px] font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-sm appearance-none cursor-pointer">
+        <select id="dash-filter" class="w-[150px] md:w-[180px] h-8 md:h-9 px-3 pr-8 rounded-xl border border-hairline bg-white text-[12px] font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-2xs appearance-none cursor-pointer">
           <option value="today">Today</option>
           <option value="yesterday">Yesterday</option>
           <option value="tomorrow">Tomorrow</option>
-          <option value="this_week">This Week</option>
-          <option value="last_week">Last Week</option>
-          <option value="last_7">Last 7 Days</option>
-          <option value="last_15">Last 15 Days</option>
-          <option value="last_21">Last 21 Days</option>
-          <option value="this_month">This Month</option>
-          <option value="last_month">Last Month</option>
-          <option value="this_quarter">This Quarter</option>
-          <option value="last_quarter">Last Quarter</option>
-          <option value="this_year">This Year</option>
-          <option value="last_year">Last Year</option>
-          <option value="last_365">Last 365 Days</option>
+          <option value="last_7_days">Last 7 days</option>
+          <option value="this_week">This week</option>
+          <option value="last_week">Last week</option>
+          <option value="this_month">This month</option>
+          <option value="last_month">Last month</option>
+          <option value="last_365_days">Last 365 days</option>
+          <option value="this_quarter">This quarter</option>
+          <option value="last_quarter">Last quarter</option>
+          <option value="this_fiscal_year">This Fiscal year</option>
+          <option value="last_fiscal_year">Last Fiscal year</option>
+          <option value="alltime">All Time</option>
         </select>
-        <i class="bi bi-chevron-down absolute right-2 md:right-3 top-1/2 -translate-y-1/2 text-ink-mute text-[10px] md:text-[12px] pointer-events-none"></i>
+        <i class="bi bi-chevron-down absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-mute text-[10px] pointer-events-none"></i>
       </div>
     </div>
 
@@ -37,20 +33,20 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
 
     <!-- Main Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-0 md:gap-4 flex-1 min-h-0">
-      
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-0 md:gap-3.5 flex-1 min-h-0">
+
       <!-- LEFT: Appointments & Calls Lists -->
-      <div class="lg:col-span-8 flex flex-col md:flex-row gap-0 md:gap-4 md:overflow-hidden h-full">
-        
+      <div class="lg:col-span-8 flex flex-col md:flex-row gap-0 md:gap-3.5 md:overflow-hidden h-full">
+
         <!-- Appointments Column (Takes available space) -->
         <div class="flex-1 flex flex-col bg-transparent lg:bg-white lg:rounded-2xl lg:shadow-sm lg:border lg:border-hairline md:overflow-hidden h-full">
           <div class="hidden lg:flex border-b border-hairline bg-surface-hover/30 shrink-0">
-            <div class="flex-1 py-2.5 text-[11px] font-bold tracking-widest text-ink uppercase text-center">Appointments</div>
+            <div class="flex-1 py-2 text-[11px] font-bold tracking-widest text-ink uppercase text-center">Appointments</div>
           </div>
-          
+
           <!-- Appointment List -->
           <div id="dash-list" class="flex-1 md:overflow-y-auto divide-y divide-hairline lg:divide-hairline/50 bg-white lg:bg-transparent"></div>
-          
+
           <!-- Mobile-only Calls Section -->
           <div class="md:hidden mt-2">
             <div class="px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-ink-mute bg-surface-hover border-y border-hairline">
@@ -63,7 +59,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         <!-- Desktop Calls Column -->
         <div class="hidden md:flex w-[300px] shrink-0 flex-col bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden h-full">
           <div class="border-b border-hairline bg-surface-hover/30 shrink-0">
-            <div class="py-2.5 text-[11px] font-bold tracking-widest text-ink uppercase text-center">Calls</div>
+            <div class="py-2 text-[11px] font-bold tracking-widest text-ink uppercase text-center">Calls</div>
           </div>
           <div id="dash-calls-desktop" class="flex-1 overflow-y-auto divide-y divide-hairline/50"></div>
         </div>
@@ -71,65 +67,65 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
 
       <!-- RIGHT: Metrics & Charts (Hidden on Mobile) -->
-      <div class="hidden lg:flex lg:col-span-4 flex-col gap-3 md:gap-4 overflow-y-auto pr-1 pb-4">
-        
+      <div class="hidden lg:flex lg:col-span-4 flex-col gap-3 overflow-y-auto pr-1 pb-3">
+
         <!-- Metrics Grid -->
-        <div class="grid grid-cols-2 gap-2 md:gap-3">
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between">
-            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-2">Total Appts</div>
-            <div id="stat-total" class="text-[26px] font-extrabold text-ink tracking-tight tnum leading-none">—</div>
-          </div>
-          
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between">
-            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-2">Seen</div>
-            <div id="stat-seen" class="text-[26px] font-extrabold text-emerald-600 tracking-tight tnum leading-none">—</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">
+            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Total Appts</div>
+            <div id="stat-total" class="text-[24px] font-extrabold text-ink tracking-tight tnum leading-none">—</div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between">
-            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-2">New Pts</div>
-            <div id="stat-new" class="text-[26px] font-extrabold text-blue-600 tracking-tight tnum leading-none">—</div>
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">
+            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Seen</div>
+            <div id="stat-seen" class="text-[24px] font-extrabold text-emerald-600 tracking-tight tnum leading-none">—</div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between relative overflow-hidden">
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">
+            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">New Pts</div>
+            <div id="stat-new" class="text-[24px] font-extrabold text-blue-600 tracking-tight tnum leading-none">—</div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between relative overflow-hidden">
             <div class="absolute inset-0 bg-orange-50/50"></div>
             <div class="relative z-10">
-              <div class="text-[10px] font-bold tracking-widest text-orange-600 uppercase mb-2">Follow-ups</div>
-              <div id="stat-fu" class="text-[26px] font-extrabold text-orange-600 tracking-tight tnum leading-none">—</div>
+              <div class="text-[10px] font-bold tracking-widest text-orange-600 uppercase mb-1.5">Follow-ups</div>
+              <div id="stat-fu" class="text-[24px] font-extrabold text-orange-600 tracking-tight tnum leading-none">—</div>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between relative overflow-hidden">
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between relative overflow-hidden">
             <div class="absolute inset-0 bg-red-50/50"></div>
             <div class="relative z-10">
-              <div class="text-[10px] font-bold tracking-widest text-red-600 uppercase mb-2 flex items-center gap-1">
+              <div class="text-[10px] font-bold tracking-widest text-red-600 uppercase mb-1.5 flex items-center gap-1">
                 <i class="bi bi-exclamation-circle-fill"></i> Unbilled
               </div>
-              <div id="stat-unpaid" class="text-[26px] font-extrabold text-red-600 tracking-tight tnum leading-none">—</div>
+              <div id="stat-unpaid" class="text-[24px] font-extrabold text-red-600 tracking-tight tnum leading-none">—</div>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4 flex flex-col justify-between relative overflow-hidden">
+          <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between relative overflow-hidden">
             <div class="absolute inset-0 bg-pink-50/50"></div>
             <div class="relative z-10">
-              <div class="text-[10px] font-bold tracking-widest text-pink-600 uppercase mb-2">Calls</div>
-              <div id="stat-calls" class="text-[26px] font-extrabold text-pink-600 tracking-tight tnum leading-none">—</div>
+              <div class="text-[10px] font-bold tracking-widest text-pink-600 uppercase mb-1.5">Calls</div>
+              <div id="stat-calls" class="text-[24px] font-extrabold text-pink-600 tracking-tight tnum leading-none">—</div>
               <div id="stat-calls-sub" class="text-[10px] font-medium text-pink-500/80 mt-1 tnum">—</div>
             </div>
           </div>
         </div>
 
         <!-- Last 7 Days Trend -->
-        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4">
-          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-4">Last 7 Days</div>
-          <div id="dash-trend" class="h-[100px] flex items-end justify-between gap-1 md:gap-2">
+        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5">
+          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-3">Last 7 Days</div>
+          <div id="dash-trend" class="h-[92px] flex items-end justify-between gap-1 md:gap-2">
             <!-- Filled by JS -->
           </div>
         </div>
 
         <!-- New vs Returning -->
-        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4">
-          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-4">Patient Mix</div>
-          <div class="flex flex-col gap-3">
+        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5">
+          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-3">Patient Mix</div>
+          <div class="flex flex-col gap-2.5">
             <div class="flex items-center justify-between text-[13px]">
               <span class="text-ink-mute font-medium">New Patients</span>
               <span id="mix-new" class="font-bold text-ink tnum">—</span>
@@ -146,9 +142,9 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
 
         <!-- New Patient Sources -->
-        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-4">
-          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-4">New Patient Sources</div>
-          <div id="dash-new-sources" class="flex flex-col gap-2.5">
+        <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5">
+          <div class="text-[11px] font-bold tracking-widest text-ink-mute uppercase mb-3">New Patient Sources</div>
+          <div id="dash-new-sources" class="flex flex-col gap-2">
             <!-- Filled by JS -->
           </div>
         </div>

@@ -103,21 +103,26 @@ function renderAppointmentList() {
 
   rangeAppts.sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
   list.innerHTML = rangeAppts
-    .map((a) => {
+    .map((a, idx) => {
       const statusCls = a.status === 'seen'
         ? 'bg-emerald-100 text-emerald-700'
         : a.status === 'cancelled'
           ? 'bg-red-100 text-red-700'
           : 'bg-surface-hover text-ink-mute';
+      const newBadge = a.type === 'new'
+        ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-600 text-white">New</span>`
+        : '';
       return `
       <div data-href="/appointment?id=${encodeURIComponent(a.id)}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover transition-colors border-b border-hairline/50 last:border-b-0 cursor-pointer">
+        <div class="w-5 shrink-0 text-[11px] font-bold text-ink-faint tnum text-right">${idx + 1}</div>
         <div class="w-[70px] shrink-0">
           <div class="text-[12px] font-bold text-ink tnum">${esc(fmtSlot(a.slot))}</div>
           <div class="text-[10px] text-ink-faint tnum">${esc(fmtDate(a.date))}</div>
         </div>
         <div class="flex-1 min-w-0">
           <div class="text-[13.5px] font-semibold text-ink truncate">${esc(a.patientName)}</div>
-          <div class="flex gap-1 mt-0.5">
+          <div class="flex flex-wrap gap-1 mt-0.5">
+            ${newBadge}
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.mode === 'call' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'}">${esc(a.mode || 'Visit')}</span>
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${statusCls}">${esc(a.status)}</span>
           </div>

@@ -4,9 +4,9 @@
 // Controller for /appointment?id=...
 // ============================================================
 
-import { me } from './lib/auth-guards.js';
+import { me, isAdmin } from './lib/auth-guards.js';
 import { getActiveClinicId } from './lib/clinic-context.js';
-import { get as getAppointment, updateStatus, reschedule as rescheduleAppt } from './appointments.js';
+import { get as getAppointment, updateStatus, reschedule as rescheduleAppt, updateAppointment, softDelete } from './appointments.js';
 import {
   FOLLOWUP_CATEGORIES,
   createFromVisit,
@@ -21,6 +21,7 @@ import { showToast } from './lib/toast.js';
 import { checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { esc } from './lib/format.js';
 import { openWhatsApp } from './lib/whatsapp.js';
+import { searchByName } from './patients.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -30,10 +31,13 @@ const state = {
   schedule: null,
   pendingFollowup: null,
   cancelReason: null,
-  saving: false
+  saving: false,
+  editPatient: null,
+  editSaving: false
 };
 
 let slotRequestId = 0;
+let editSlotRequestId = 0;
 
 // ---------- entry ----------
 export async function startStatusFlow() {
@@ -60,6 +64,7 @@ export async function startStatusFlow() {
   state.pendingFollowup = pendingFollowup;
 
   wireEvents();
+  wireEditModal();
   renderHeader();
   renderBody();
 }
@@ -93,9 +98,9 @@ function renderHeader() {
   const statusEl = $('#appt-status');
   if (statusEl) {
     statusEl.className = 'text-[11px] font-bold uppercase tracking-wider mt-0.5 ' +
-      (a.status === 'seen' ? 'text-accent'
-        : a.status === 'cancelled' ? 'text-red-500'
-        : 'text-ink-mute');
+      (a.status === 'seen' ? 'text-emerald-700'
+        : a.status === 'cancelled' ? 'text-rose-600'
+        : 'text-sky-700');
   }
 }
 
@@ -104,33 +109,64 @@ function renderBody() {
   const actionsRoot = $('#appt-actions');
   if (!actionsRoot) return;
 
-  const buttons = [];
+  const sections = [];
 
+  // 1. Primary & schedule actions
+  const primaryRows = [];
   if (a.status === 'booked') {
-    buttons.push(button('Mark Seen', 'seen', 'primary', 'bi-check-circle-fill'));
-    buttons.push(button('Move Time', 'move', 'secondary', 'bi-arrow-right-circle'));
-    buttons.push(button('Cancel', 'cancel', 'danger', 'bi-x-circle'));
+    primaryRows.push(button('Mark Seen', 'seen', 'primary', 'bi-check-circle-fill'));
+    primaryRows.push(button('Edit Details', 'edit', 'edit', 'bi-pencil-square'));
+  } else if (a.status === 'seen') {
+    primaryRows.push(`
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        ${button('Edit Details', 'edit', 'edit', 'bi-pencil-square')}
+        ${button('Reopen Booked', 'reopen', 'reopen', 'bi-arrow-counterclockwise')}
+      </div>
+    `);
+  } else if (a.status === 'cancelled') {
+    primaryRows.push(`
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        ${button('Edit Details', 'edit', 'edit', 'bi-pencil-square')}
+        ${button('Restore Booked', 'reopen', 'reopen', 'bi-arrow-counterclockwise')}
+      </div>
+    `);
   }
-  if (a.status === 'seen') {
-    buttons.push(button('Reopen as Booked', 'reopen', 'secondary', 'bi-arrow-counterclockwise'));
-  }
-  if (a.status === 'cancelled') {
-    buttons.push(button('Restore to Booked', 'reopen', 'secondary', 'bi-arrow-counterclockwise'));
+  if (primaryRows.length > 0) {
+    sections.push(`<div class="flex flex-col gap-2.5">${primaryRows.join('')}</div>`);
   }
 
-  // Add Contact Buttons
-  buttons.push(`
-    <div class="grid grid-cols-2 gap-2 mt-4">
-      <button type="button" id="appt-btn-call" class="w-full h-11 rounded-xl bg-white border border-hairline text-ink-mute hover:text-ink text-[13px] font-bold flex items-center justify-center gap-2 transition-colors">
-        <i class="bi bi-telephone"></i> Call
+  // 2. Contact actions
+  sections.push(`
+    <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
+      <button type="button" id="appt-btn-call" class="w-full h-11 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[13px] font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap">
+        <i class="bi bi-telephone-fill"></i> Call
       </button>
-      <button type="button" id="appt-btn-whatsapp" class="w-full h-11 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 text-[13px] font-bold flex items-center justify-center gap-2 transition-colors shadow-sm">
+      <button type="button" id="appt-btn-whatsapp" class="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-bold flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap">
         <i class="bi bi-whatsapp"></i> WhatsApp
       </button>
     </div>
   `);
 
-  actionsRoot.innerHTML = buttons.join('');
+  // 3. Cancel / Admin Delete zone
+  const dangerRows = [];
+  if (a.status === 'booked') {
+    dangerRows.push(button('Cancel', 'cancel', 'cancel', 'bi-x-circle'));
+  }
+  if (isAdmin()) {
+    dangerRows.push(button('Delete', 'delete', 'delete', 'bi-trash-fill'));
+  }
+  if (dangerRows.length > 0) {
+    const gridCls = dangerRows.length === 2
+      ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'
+      : 'flex flex-col gap-2.5';
+    sections.push(`
+      <div class="pt-3 border-t border-slate-200/80 ${gridCls}">
+        ${dangerRows.join('')}
+      </div>
+    `);
+  }
+
+  actionsRoot.innerHTML = sections.join('');
 
   actionsRoot.querySelectorAll('[data-action]').forEach((el) => {
     el.addEventListener('click', () => onAction(el.getAttribute('data-action')));
@@ -158,13 +194,16 @@ function renderBody() {
 }
 
 function button(label, action, kind, icon) {
-  const base = 'w-full h-11 rounded-xl text-[13px] font-bold transition-all flex items-center justify-center gap-2 shadow-sm';
+  const base = 'w-full h-11 px-3 rounded-xl text-[13px] font-bold transition-all flex items-center justify-center gap-2 whitespace-nowrap';
   const styles = {
-    primary: 'bg-accent hover:bg-accent-hover text-white',
-    danger: 'bg-white hover:bg-red-50 text-red-500 border border-hairline hover:border-red-200',
-    secondary: 'bg-white hover:bg-surface-hover text-ink border border-hairline'
+    primary: 'bg-teal-600 hover:bg-teal-700 text-white shadow-xs',
+    edit: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200',
+    move: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200',
+    reopen: 'bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200',
+    cancel: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200',
+    delete: 'bg-red-100/80 hover:bg-red-200/80 text-red-800 border border-red-300'
   };
-  return `<button type="button" data-action="${esc(action)}" class="${base} ${styles[kind]}"><i class="bi ${esc(icon)}"></i> ${esc(label)}</button>`;
+  return `<button type="button" data-action="${esc(action)}" class="${base} ${styles[kind] || styles.edit}"><i class="bi ${esc(icon)}"></i> ${esc(label)}</button>`;
 }
 
 function setText(sel, value) {
@@ -191,7 +230,10 @@ function wireEvents() {
   $('#appt-modal-close')?.addEventListener('click', closeModal);
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#appt-modal')?.classList.contains('hidden')) closeModal();
+    if (e.key === 'Escape') {
+      if (!$('#ea-modal')?.classList.contains('hidden')) closeEditModal();
+      else if (!$('#appt-modal')?.classList.contains('hidden')) closeModal();
+    }
   });
 
   ['#fu-date', '#res-date', '#noshow-reminder-date'].forEach((sel) => {
@@ -263,9 +305,11 @@ function wireEvents() {
 async function onAction(action) {
   if (state.saving) return;
   if (action === 'seen') { showFollowupPicker(); return; }
+  if (action === 'edit') { openEditModal(); return; }
   if (action === 'move') { showMovePicker(); return; }
   if (action === 'cancel') { showCancelPicker(); return; }
   if (action === 'reopen') { await doReopen(); return; }
+  if (action === 'delete') { await doDelete(); }
 }
 
 // ---------- Modal Control ----------
@@ -341,6 +385,276 @@ function showCancelPicker() {
 
   openModal('Cancel Appointment');
   $('#panel-cancel')?.classList.remove('hidden');
+}
+
+// ---------- Edit Modal ----------
+function openEditModal() {
+  const appt = state.appointment;
+  if (!appt) return;
+
+  state.editPatient = {
+    id: appt.patientId,
+    name: appt.patientName || '',
+    phone: appt.patientPhone || ''
+  };
+  state.editSaving = false;
+
+  const patientIn = $('#ea-patient');
+  const resultsEl = $('#ea-patient-results');
+  if (patientIn) patientIn.value = appt.patientName || '';
+  if (resultsEl) {
+    resultsEl.innerHTML = '';
+    resultsEl.classList.add('hidden');
+  }
+
+  const dateIn = $('#ea-date');
+  if (dateIn) dateIn.value = appt.date || todayISO();
+
+  const typeSel = $('#ea-type');
+  if (typeSel) typeSel.value = appt.type === 'new' ? 'new' : 'followup';
+
+  const modeSel = $('#ea-mode');
+  if (modeSel) modeSel.value = appt.mode === 'call' ? 'call' : 'visit';
+
+  const durSel = $('#ea-duration');
+  if (durSel) durSel.value = String(appt.durationSlots || 1);
+
+  updateEditSaveState();
+  populateEditSlots();
+
+  $('#ea-backdrop')?.classList.remove('hidden');
+  $('#ea-modal')?.classList.remove('hidden');
+  $('#ea-modal')?.classList.add('flex');
+
+  setTimeout(() => patientIn?.focus(), 150);
+}
+
+function closeEditModal() {
+  $('#ea-backdrop')?.classList.add('hidden');
+  $('#ea-modal')?.classList.add('hidden');
+  $('#ea-modal')?.classList.remove('flex');
+  state.editPatient = null;
+  state.editSaving = false;
+}
+
+async function populateEditSlots() {
+  const appt = state.appointment;
+  const dateInput = $('#ea-date');
+  const slotSelect = $('#ea-slot');
+  if (!appt || !dateInput || !slotSelect) return;
+
+  if (!state.schedule) {
+    slotSelect.innerHTML = appt.slot
+      ? `<option value="${esc(appt.slot)}" selected>${esc(fmtSlot(appt.slot))}</option>`
+      : `<option value="">No schedule</option>`;
+    updateEditSaveState();
+    return;
+  }
+
+  const reqId = ++editSlotRequestId;
+  const pickedDate = dateInput.value || appt.date;
+  const slots = generateSlots(state.schedule);
+
+  slotSelect.innerHTML = `<option value="">Loading slots…</option>`;
+
+  const occupancies = await Promise.all(
+    slots.map((slot) =>
+      checkSlotOccupancy({
+        clinicId: state.clinicId,
+        dateISO: pickedDate,
+        slot,
+        excludeApptId: appt.id
+      }).catch(() => ({ count: 0, conflict: null }))
+    )
+  );
+
+  if (reqId !== editSlotRequestId) return;
+
+  slotSelect.innerHTML = slots.map((s, i) => {
+    const occ = occupancies[i];
+    const isOriginal = s === appt.slot && pickedDate === appt.date;
+    const label = occ.count > 0
+      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'})`
+      : `${fmtSlot(s)} — Free`;
+    return `<option value="${esc(s)}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
+
+  updateEditSaveState();
+}
+
+function updateEditSaveState() {
+  const saveBtn = $('#ea-save');
+  const orig = state.appointment;
+  if (!saveBtn || !orig) return;
+
+  const pickedPatient = state.editPatient || { id: orig.patientId };
+  const pickedDate = $('#ea-date')?.value || '';
+  const pickedSlot = $('#ea-slot')?.value || '';
+  const pickedType = $('#ea-type')?.value || 'new';
+  const pickedMode = $('#ea-mode')?.value || 'visit';
+  const pickedDuration = Number($('#ea-duration')?.value || 1);
+  const origDuration = orig.durationSlots || 1;
+
+  const changed =
+    pickedPatient.id !== orig.patientId ||
+    pickedDate !== orig.date ||
+    pickedSlot !== orig.slot ||
+    pickedType !== (orig.type === 'new' ? 'new' : 'followup') ||
+    pickedMode !== (orig.mode === 'call' ? 'call' : 'visit') ||
+    pickedDuration !== origDuration;
+
+  const valid = Boolean(pickedPatient.id && pickedSlot && pickedDate);
+  saveBtn.disabled = !(changed && valid && !state.editSaving);
+}
+
+async function handleEditSave() {
+  if (state.editSaving || !state.appointment || !state.editPatient) return;
+
+  const appt = state.appointment;
+  const pickedDate = $('#ea-date')?.value || '';
+  const pickedSlot = $('#ea-slot')?.value || '';
+  if (!pickedDate || !pickedSlot) {
+    showToast('Pick date and slot', 'error');
+    return;
+  }
+
+  const dateChanged = pickedDate !== appt.date;
+  const slotChanged = pickedSlot !== appt.slot;
+
+  if (dateChanged || slotChanged) {
+    try {
+      const occ = await checkSlotOccupancy({
+        clinicId: state.clinicId,
+        dateISO: pickedDate,
+        slot: pickedSlot,
+        excludeApptId: appt.id
+      });
+
+      if (occ.count > 0) {
+        const who = occ.conflict?.patientName || 'another patient';
+        const proceed = confirm(
+          `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Save anyway?`
+        );
+        if (!proceed) return;
+      }
+    } catch (err) {
+      console.error('[edit] occupancy check failed', err);
+    }
+  }
+
+  state.editSaving = true;
+  const saveBtn = $('#ea-save');
+  const origText = saveBtn?.textContent || 'Save Changes';
+  if (saveBtn) {
+    saveBtn.textContent = 'Saving...';
+    saveBtn.disabled = true;
+  }
+
+  try {
+    const changes = {
+      patientId: state.editPatient.id,
+      patientName: state.editPatient.name,
+      patientPhone: state.editPatient.phone || '',
+      date: pickedDate,
+      slot: pickedSlot,
+      type: $('#ea-type')?.value || 'new',
+      mode: $('#ea-mode')?.value || 'visit',
+      durationSlots: Number($('#ea-duration')?.value || 1)
+    };
+
+    await updateAppointment(appt.id, changes);
+
+    try { invalidateOccupancy(state.clinicId, appt.date); } catch {}
+    if (dateChanged) {
+      try { invalidateOccupancy(state.clinicId, pickedDate); } catch {}
+    }
+
+    state.appointment = { ...appt, ...changes };
+    renderHeader();
+    renderBody();
+    showToast('Appointment updated', 'success');
+    closeEditModal();
+  } catch (err) {
+    console.error('[edit] save failed', err);
+    showToast(err.message || 'Could not save changes', 'error');
+    state.editSaving = false;
+    if (saveBtn) saveBtn.textContent = origText;
+    updateEditSaveState();
+  }
+}
+
+function wireEditModal() {
+  $('#ea-close')?.addEventListener('click', closeEditModal);
+  $('#ea-cancel')?.addEventListener('click', closeEditModal);
+  $('#ea-backdrop')?.addEventListener('click', closeEditModal);
+
+  const patientIn = $('#ea-patient');
+  const resultsEl = $('#ea-patient-results');
+  let timer = null;
+
+  patientIn?.addEventListener('input', (e) => {
+    clearTimeout(timer);
+    const q = e.target.value.trim();
+    state.editPatient = null;
+    updateEditSaveState();
+
+    if (q.length < 2) {
+      if (resultsEl) {
+        resultsEl.innerHTML = '';
+        resultsEl.classList.add('hidden');
+      }
+      return;
+    }
+
+    timer = setTimeout(async () => {
+      try {
+        const matches = await searchByName(state.clinicId, q, 8);
+        if (!resultsEl) return;
+        if (matches.length === 0) {
+          resultsEl.innerHTML = `<div class="px-3 py-2 text-[12px] text-ink-faint">No matches.</div>`;
+          resultsEl.classList.remove('hidden');
+          return;
+        }
+        resultsEl.innerHTML = matches.map((p) => `
+          <div data-pid="${esc(p.id)}" data-pname="${esc(p.name)}" data-pphone="${esc(p.phone || '')}" class="px-3 py-2 hover:bg-surface-hover cursor-pointer border-b border-hairline last:border-0">
+            <div class="text-[13px] font-bold text-ink">${esc(p.name)}</div>
+            ${p.phone ? `<div class="text-[11px] text-ink-mute">${esc(p.phone)}</div>` : ''}
+          </div>`).join('');
+        resultsEl.classList.remove('hidden');
+      } catch (err) {
+        console.error('[edit] patient search failed', err);
+      }
+    }, 250);
+  });
+
+  resultsEl?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-pid]');
+    if (!row) return;
+    state.editPatient = {
+      id: row.getAttribute('data-pid'),
+      name: row.getAttribute('data-pname'),
+      phone: row.getAttribute('data-pphone')
+    };
+    if (patientIn) patientIn.value = state.editPatient.name;
+    resultsEl.innerHTML = '';
+    resultsEl.classList.add('hidden');
+    updateEditSaveState();
+  });
+
+  const dateIn = $('#ea-date');
+  dateIn?.addEventListener('click', () => {
+    try { dateIn.showPicker && dateIn.showPicker(); } catch {}
+  });
+  dateIn?.addEventListener('change', () => {
+    populateEditSlots();
+    updateEditSaveState();
+  });
+
+  ['#ea-slot', '#ea-type', '#ea-mode', '#ea-duration'].forEach((sel) => {
+    $(sel)?.addEventListener('change', updateEditSaveState);
+  });
+
+  $('#ea-save')?.addEventListener('click', handleEditSave);
 }
 
 // ---------- Actions ----------
@@ -544,6 +858,28 @@ async function doReopen() {
     setTimeout(() => history.back(), 400);
   } catch (err) {
     showToast('Could not update', 'error');
+    state.saving = false;
+  }
+}
+
+async function doDelete() {
+  if (!isAdmin()) {
+    showToast('Only admin can delete appointments', 'error');
+    return;
+  }
+  if (state.saving || !state.appointment) return;
+  if (!confirm('Are you sure you want to delete this appointment?')) return;
+
+  state.saving = true;
+  try {
+    const apptDate = state.appointment.date;
+    await softDelete(state.appointment.id);
+    invalidateOccupancy(state.clinicId, apptDate);
+    showToast('Appointment deleted', 'success');
+    location.href = `/day?date=${encodeURIComponent(apptDate || todayISO())}`;
+  } catch (err) {
+    console.error(err);
+    showToast('Could not delete appointment', 'error');
     state.saving = false;
   }
 }

@@ -99,13 +99,14 @@ export async function get(id) {
 
 /** The single pending follow-up for a patient, or null. */
 export async function findPendingForPatient(clinicId, patientId) {
+  if (!clinicId || !patientId) return null;
   const all = await fetchAll(clinicId);
   const match = all.find((x) => x.patientId === patientId && x.status === 'pending');
   return match || null;
 }
 
 /**
- * Create a follow-up from a visit.
+ * Create a follow-up from a visit or missed appointment.
  * Supports optional category ('standard' | 'no_show_call' | 'pending_reports')
  * and optional context note.
  */
@@ -115,6 +116,7 @@ export async function createFromVisit(appointment, intervalDays, dueDate, option
   const now = serverTimestamp();
   const category = normalizeFollowupCategory(options?.category);
   const detailNote = (options?.note || '').trim();
+  const sourceVisitType = appointment.type || null;
   const historyNote = detailNote
     ? `${detailNote}${intervalDays ? ` · Interval ${intervalDays} days` : ''}`
     : intervalDays
@@ -127,11 +129,14 @@ export async function createFromVisit(appointment, intervalDays, dueDate, option
     patientName: appointment.patientName,
     patientPhone: appointment.patientPhone || '',
     fromAppointmentId: appointment.id,
+    sourceVisitType,
     seenOn,
     dueDate,
     intervalDays: intervalDays ?? null,
     category,
     note: detailNote,
+    lastMoveNote: '',
+    movedFromDate: null,
     status: 'pending',
     bookedAppointmentId: null,
     history: [{
@@ -140,6 +145,7 @@ export async function createFromVisit(appointment, intervalDays, dueDate, option
       byName: m.name,
       action: 'created',
       category,
+      sourceVisitType,
       note: historyNote
     }],
     createdAt: now,
@@ -151,6 +157,22 @@ export async function createFromVisit(appointment, intervalDays, dueDate, option
   const ref = await addDoc(collection(db, 'followUps'), record);
   try { await writeAudit('followup_created', ref.id); } catch {}
   return ref.id;
+}
+
+/**
+ * Option A helper: if the patient already has a pending follow-up,
+ * mark that older one as superseded before creating the new reminder,
+ * so the patient has only one active follow-up at a time.
+ */
+export async function replacePendingWithVisit(appointment, intervalDays, dueDate, options = {}) {
+  const existing = await findPendingForPatient(appointment.clinicId, appointment.patientId);
+  if (existing) {
+    const label = options?.category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL
+      ? 'Replaced by no-show call reminder'
+      : 'Replaced by newer follow-up';
+    await supersede(existing.id, label, dueDate);
+  }
+  return createFromVisit(appointment, intervalDays, dueDate, options);
 }
 
 /**
@@ -217,22 +239,31 @@ export async function supersede(id, note, replacedByDate) {
   try { await writeAudit('followup_superseded', id); } catch {}
 }
 
-/** Change the due date of a pending follow-up. */
+/** Change the due date of a pending follow-up and record move reason. */
 export async function move(id, newDueDate, note) {
   const m = me();
+  const cleanNote = (note || '').trim();
+  const snap = await getDoc(doc(db, 'followUps', id));
+  const previousDueDate = snap.exists() ? (snap.data()?.dueDate || null) : null;
   const entry = {
     at: new Date().toISOString(),
     by: m.uid,
     byName: m.name,
     action: 'moved',
-    note: note || '',
+    note: cleanNote,
+    from: previousDueDate,
     to: newDueDate
   };
-  await updateDoc(doc(db, 'followUps', id), {
+  const updates = {
     dueDate: newDueDate,
     history: arrayUnion(entry),
     updatedAt: serverTimestamp()
-  });
+  };
+  if (cleanNote) {
+    updates.lastMoveNote = cleanNote;
+    updates.movedFromDate = previousDueDate;
+  }
+  await updateDoc(doc(db, 'followUps', id), updates);
 }
 
 /** Append a note to the history without changing status. */

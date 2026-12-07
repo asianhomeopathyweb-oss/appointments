@@ -6,7 +6,7 @@ import { esc } from './lib/format.js';
 import { me } from './lib/auth-guards.js';
 import { getActiveClinicId, getActiveClinic } from './lib/clinic-context.js';
 import { subscribeForDay, updateStatus, reschedule as rescheduleAppt } from './appointments.js';
-import { createFromVisit, findPendingForPatient, supersede, FOLLOWUP_CATEGORIES } from './followups.js';
+import { createFromVisit, replacePendingWithVisit, findPendingForPatient, supersede, FOLLOWUP_CATEGORIES } from './followups.js';
 import { create as createCall, subscribeMergedPending, resolve as resolveCall, convertScheduledToVisit } from './calls.js';
 import { searchByName } from './patients.js';
 import { openBillingDrawer } from './lib/billing-drawer.js';
@@ -896,11 +896,15 @@ function onEmptySlotClick(slot) {
 // ============================================================
 
 function resetFollowupPanel() {
+  const catIn = $('#ra-fu-category');
   const dateIn = $('#ra-fu-date');
   const intIn = $('#ra-fu-interval');
+  const noteIn = $('#ra-fu-note');
   const note = $('#ra-followup-note');
+  if (catIn) catIn.value = FOLLOWUP_CATEGORIES.STANDARD;
   if (dateIn) dateIn.value = '';
   if (intIn) intIn.value = '';
+  if (noteIn) noteIn.value = '';
   if (note) {
     note.classList.add('hidden');
     note.innerHTML = '';
@@ -1010,8 +1014,8 @@ async function cancelAppointmentWithReason(appt, reason, { addReminder = false, 
   invalidateOccupancy(state.clinicId, appt.date);
 
   if (reason === 'no_show' && addReminder && reminderDate) {
-    const cleanNote = (reminderNote || '').trim() || `No show on ${fmtDate(appt.date)} — call to follow up`;
-    await createFromVisit(appt, null, reminderDate, {
+    const cleanNote = (reminderNote || '').trim() || `Missed visit on ${fmtDate(appt.date)} — call to follow up`;
+    await replacePendingWithVisit(appt, null, reminderDate, {
       category: FOLLOWUP_CATEGORIES.NO_SHOW_CALL,
       note: cleanNote
     });
@@ -1163,6 +1167,8 @@ function wireRowModal() {
 
     const pickedDate = $('#ra-fu-date').value;
     const pickedInterval = $('#ra-fu-interval').value;
+    const category = $('#ra-fu-category')?.value || FOLLOWUP_CATEGORIES.STANDARD;
+    const detailNote = ($('#ra-fu-note')?.value || '').trim();
 
     let dueDate = null;
     let days = null;
@@ -1195,7 +1201,10 @@ function wireRowModal() {
             dueDate
           );
         }
-        await createFromVisit(appt, days || null, dueDate);
+        await createFromVisit(appt, days || null, dueDate, {
+          category,
+          note: detailNote
+        });
       }
 
       const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || appt.notes.includes('[No Bill]'));

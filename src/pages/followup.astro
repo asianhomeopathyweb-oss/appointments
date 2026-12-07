@@ -7,16 +7,20 @@ import AppLayout from '../layouts/AppLayout.astro';
     <!-- Header -->
     <div class="px-4 md:px-8 py-4 md:py-6 bg-white border-b border-hairline shrink-0">
       <div class="max-w-[1100px] mx-auto flex items-start justify-between gap-4">
-        
+
         <div class="flex items-center gap-4">
           <button id="fu-close" type="button" aria-label="Close"
             class="w-10 h-10 shrink-0 grid place-items-center rounded-full bg-white border border-hairline hover:bg-surface-hover text-ink-mute transition-all shadow-sm">
             <i class="bi bi-arrow-left text-[18px]"></i>
           </button>
-          
+
           <div>
-            <div id="fu-name" class="text-[20px] md:text-[24px] font-bold text-ink tracking-tight">—</div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div id="fu-name" class="text-[20px] md:text-[24px] font-bold text-ink tracking-tight">—</div>
+              <span id="fu-category-badge" class="hidden"></span>
+            </div>
             <div id="fu-phone" class="text-[13px] text-ink-mute mt-0.5">—</div>
+            <div id="fu-context-note" class="hidden text-[12px] text-ink-mute bg-surface-hover border border-hairline rounded-lg px-2.5 py-1 mt-1.5"></div>
           </div>
         </div>
 
@@ -35,10 +39,10 @@ import AppLayout from '../layouts/AppLayout.astro';
     <!-- Main Content -->
     <div id="fu-body" class="flex-1 overflow-y-auto">
       <div class="max-w-[1100px] mx-auto px-4 md:px-8 py-6 md:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
+
         <!-- Left: Info & Actions -->
         <div class="lg:col-span-5 flex flex-col gap-6">
-          
+
           <!-- Info Card -->
           <div class="bg-white rounded-2xl shadow-sm border border-hairline p-5">
             <div class="text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-4">Follow-up Details</div>
@@ -94,29 +98,57 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div class="p-5">
       <!-- Move Date Panel -->
       <div id="fu-move-panel" class="hidden">
-        <label class="block text-[12px] font-medium text-ink-mute mb-1">New Due Date</label>
-        <input type="date" id="fu-move-date" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent mb-4" />
-        <button id="fu-move-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors">Save New Date</button>
+        <div class="mb-3">
+          <label for="fu-move-date" class="block text-[12px] font-medium text-ink-mute mb-1">New Due Date</label>
+          <input type="date" id="fu-move-date" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent" />
+        </div>
+
+        <div class="mb-3">
+          <label for="fu-move-reason" class="block text-[12px] font-medium text-ink-mute mb-1">Reason for moving</label>
+          <select id="fu-move-reason" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent">
+            <option value="No answer">No answer</option>
+            <option value="Still has medicine">Still has medicine</option>
+            <option value="Pending reports">Pending reports</option>
+            <option value="Busy / call later">Busy / call later</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div id="fu-move-other-wrap" class="hidden mb-4">
+          <label for="fu-move-other-note" class="block text-[12px] font-medium text-ink-mute mb-1">
+            Other reason <span class="text-red-500">*</span>
+          </label>
+          <textarea id="fu-move-other-note" rows="2" class="w-full p-3 rounded-xl border border-hairline bg-surface text-[13.5px] focus:outline-none focus:border-accent resize-none" placeholder="Write reason for moving..."></textarea>
+        </div>
+
+        <button id="fu-move-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 text-white text-[13px] font-bold transition-colors mt-2">Save New Date</button>
       </div>
 
       <!-- Mark Complete Panel -->
       <div id="fu-complete-panel" class="hidden">
-        <label class="block text-[12px] font-medium text-ink-mute mb-1.5">Outcome <span class="text-ink-faint font-normal">(optional)</span></label>
-        <div class="flex p-1 bg-surface-hover rounded-xl mb-4" role="radiogroup" aria-label="Completion outcome">
-          <button type="button" data-outcome="done"
-            class="flex-1 h-9 rounded-lg text-[13px] font-bold bg-white text-ink shadow-sm transition-all">
-            Completed
-          </button>
-          <button type="button" data-outcome="cancelled"
-            class="flex-1 h-9 rounded-lg text-[13px] font-bold text-ink-mute hover:text-ink transition-all">
-            No longer needed
-          </button>
+        <div class="text-[12px] text-ink-mute mb-3">
+          Closing this follow-up ends future call reminders for this item.
         </div>
 
-        <label for="fu-complete-note" class="block text-[12px] font-medium text-ink-mute mb-1">Notes <span class="text-ink-faint font-normal">(optional)</span></label>
-        <textarea id="fu-complete-note" rows="3" class="w-full p-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent resize-none mb-4" placeholder="Add any details about this follow-up..."></textarea>
+        <div class="mb-3">
+          <label for="fu-complete-reason" class="block text-[12px] font-medium text-ink-mute mb-1">Reason</label>
+          <select id="fu-complete-reason" class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent">
+            <option value="Recovered" data-status="done">Recovered</option>
+            <option value="No improvement" data-status="done">No improvement</option>
+            <option value="Moved to other city" data-status="cancelled">Moved to other city</option>
+            <option value="No longer needed" data-status="cancelled">No longer needed</option>
+            <option value="Other" data-status="done">Other</option>
+          </select>
+        </div>
 
-        <button id="fu-complete-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors">Save &amp; Close Follow-up</button>
+        <div id="fu-complete-other-wrap" class="hidden mb-4">
+          <label for="fu-complete-other-note" class="block text-[12px] font-medium text-ink-mute mb-1">
+            Other reason <span class="text-red-500">*</span>
+          </label>
+          <textarea id="fu-complete-other-note" rows="2" class="w-full p-3 rounded-xl border border-hairline bg-surface text-[13.5px] focus:outline-none focus:border-accent resize-none" placeholder="Write reason for closing..."></textarea>
+        </div>
+
+        <button id="fu-complete-save" type="button" class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 text-white text-[13px] font-bold transition-colors mt-2">Save &amp; Close Follow-up</button>
       </div>
     </div>
 

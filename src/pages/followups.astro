@@ -107,16 +107,55 @@ import AppLayout from '../layouts/AppLayout.astro';
       if (category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL) {
         return {
           badge: 'NO-SHOW CALL',
-          cls: 'bg-amber-50 text-amber-700 border border-amber-200'
+          cls: 'bg-amber-50 text-amber-800 border border-amber-200'
         };
       }
       if (category === FOLLOWUP_CATEGORIES.PENDING_REPORTS) {
         return {
           badge: 'PENDING REPORTS',
-          cls: 'bg-purple-50 text-purple-700 border border-purple-200'
+          cls: 'bg-purple-50 text-purple-800 border border-purple-200'
         };
       }
       return null;
+    }
+
+    function sourceVisitBadge(item) {
+      if (item?.sourceVisitType === 'new') {
+        return `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 bg-indigo-600 text-white">NEW PT</span>`;
+      }
+      return '';
+    }
+
+    function formatIsoIfPresent(val) {
+      if (!val) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return fmtDate(val);
+      return String(val);
+    }
+
+    function cleanMoveReason(rawNote) {
+      const n = String(rawNote || '').trim();
+      if (!n) return '';
+      const match = n.match(/^Moved from (\S+) to (\S+)$/i);
+      if (match) {
+        return `from ${formatIsoIfPresent(match[1])} to ${formatIsoIfPresent(match[2])}`;
+      }
+      return n;
+    }
+
+    function getMoveContext(item) {
+      if (item?.lastMoveNote) {
+        const cleaned = cleanMoveReason(item.lastMoveNote);
+        const fromLabel = item.movedFromDate ? ` (from ${fmtDate(item.movedFromDate)})` : '';
+        return `Moved${fromLabel}: ${cleaned}`;
+      }
+      const history = Array.isArray(item?.history) ? item.history : [];
+      const lastMoved = history.slice().reverse().find((h) => h.action === 'moved' && h.note);
+      if (lastMoved?.note) {
+        const cleaned = cleanMoveReason(lastMoved.note);
+        const fromLabel = lastMoved.from ? ` (from ${fmtDate(lastMoved.from)})` : '';
+        return `Moved${fromLabel}: ${cleaned}`;
+      }
+      return '';
     }
 
     function isValidISO(iso) {
@@ -235,22 +274,33 @@ import AppLayout from '../layouts/AppLayout.astro';
         const badgeHtml = cat
           ? `<span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>`
           : '';
+        const newPtHtml = sourceVisitBadge(f);
         const metaParts = [];
         if (f.patientPhone) metaParts.push(esc(f.patientPhone));
-        if (f.seenOn) metaParts.push(`seen ${esc(fmtDate(f.seenOn))}`);
+        if (f.seenOn) {
+          const prefix = f.category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL ? 'missed visit' : 'seen';
+          metaParts.push(`${prefix} ${esc(fmtDate(f.seenOn))}`);
+        }
         if (f.note) metaParts.push(esc(f.note));
+
+        const moveContext = getMoveContext(f);
+        const moveLineHtml = moveContext
+          ? `<div class="text-[11.5px] font-medium text-amber-800 bg-amber-50/90 border border-amber-200/80 rounded-lg px-2.5 py-1 mt-1.5 truncate"><i class="bi bi-arrow-right-circle mr-1"></i>${esc(moveContext)}</div>`
+          : '';
 
         return `
           <div data-fu-id="${esc(f.id)}"
             class="flex items-center gap-4 px-4 md:px-6 min-h-[64px] py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
             <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-2 min-w-0 flex-wrap">
                 <div class="text-[14.5px] font-semibold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                ${newPtHtml}
                 ${badgeHtml}
               </div>
               <div class="text-[12.5px] text-ink-mute truncate mt-0.5">
                 ${metaParts.join(' <span class="mx-1 text-ink-faint">·</span> ')}
               </div>
+              ${moveLineHtml}
             </div>
             <div class="shrink-0 text-ink-faint">
               <i class="bi bi-chevron-right text-[14px]"></i>
@@ -281,6 +331,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         const action = resolveAction.action;
         let note = resolveAction.note || '';
         const cat = categoryMeta(f.category);
+        const newPtHtml = sourceVisitBadge(f);
 
         let badgeColor = 'bg-surface-hover text-ink-mute';
         let label = action;
@@ -296,17 +347,17 @@ import AppLayout from '../layouts/AppLayout.astro';
           label = 'CANCELLED';
         } else if (action === 'superseded') {
           badgeColor = 'bg-blue-50 text-blue-700';
-          label = 'VISITED';
+          label = 'REPLACED';
         } else if (action === 'moved') {
           badgeColor = 'bg-orange-50 text-orange-700';
-          label = 'RESCHEDULED';
+          label = 'MOVED';
         }
 
         if (!note) {
           if (action === 'booked' || f.status === 'booked') {
             note = 'Booked appointment';
           } else if (action === 'superseded' && resolveAction.to) {
-            note = `Visited early. Next due: ${fmtDate(resolveAction.to)}`;
+            note = `Replaced. Next due: ${fmtDate(resolveAction.to)}`;
           } else if (action === 'moved' && resolveAction.to) {
             note = `Moved to ${fmtDate(resolveAction.to)}`;
           } else if (action === 'done') {
@@ -326,8 +377,9 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div class="px-4 py-3 hover:bg-surface-hover/30 transition-colors border-b border-hairline/50 last:border-b-0">
             <div class="flex items-start justify-between gap-3">
               <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-1.5 min-w-0">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <div class="text-[13px] font-bold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                  ${newPtHtml}
                   ${cat ? `<span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>` : ''}
                 </div>
                 <div class="text-[11px] text-ink-mute line-clamp-2 mt-0.5">${esc(note)}</div>

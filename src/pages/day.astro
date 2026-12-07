@@ -262,13 +262,21 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div id="ra-panel-followup" class="hidden p-5">
       <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-700 mb-3">Schedule next follow-up</div>
       <div class="mb-3">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">Pick a date</label>
+        <label for="ra-fu-category" class="block text-[12px] font-semibold text-slate-700 mb-1">Follow-up type</label>
+        <select id="ra-fu-category" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600">
+          <option value="standard">Regular follow-up</option>
+          <option value="pending_reports">Pending reports check</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label for="ra-fu-date" class="block text-[12px] font-semibold text-slate-700 mb-1">Pick a date</label>
         <input type="date" id="ra-fu-date" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" />
       </div>
-      <div class="mb-4">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">Or pick an interval</label>
+      <div class="mb-3">
+        <label for="ra-fu-interval" class="block text-[12px] font-semibold text-slate-700 mb-1">Or pick an interval</label>
         <select id="ra-fu-interval" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600">
           <option value="">— Select interval —</option>
+          <option value="3">3 days</option>
           <option value="7">1 week</option>
           <option value="10">10 days</option>
           <option value="15">15 days</option>
@@ -278,6 +286,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           <option value="180">6 months</option>
           <option value="365">12 months</option>
         </select>
+      </div>
+      <div class="mb-4">
+        <label for="ra-fu-note" class="block text-[12px] font-semibold text-slate-700 mb-1">Note <span class="text-slate-400">(optional, e.g., reports ordered)</span></label>
+        <input type="text" id="ra-fu-note" placeholder="e.g., CBC & Thyroid reports pending" class="w-full h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[13.5px] focus:bg-white focus:outline-none focus:border-teal-600" />
       </div>
       <div id="ra-followup-note" class="hidden mb-3 p-3 rounded-lg text-[12px] border bg-sky-50 text-sky-800 border-sky-200"></div>
       <div class="flex gap-3">

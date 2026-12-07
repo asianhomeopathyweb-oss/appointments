@@ -2,28 +2,31 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Patient">
-  <div class="w-full max-w-[1200px] mx-auto px-4 md:px-8 py-4 md:py-6 flex flex-col min-h-[calc(100vh-52px)] md:h-full bg-surface overflow-y-auto">
+  <div class="w-full max-w-[1240px] mx-auto px-4 md:px-8 py-4 md:py-6 flex flex-col min-h-[calc(100vh-52px)] md:h-full bg-surface overflow-y-auto">
 
-    <!-- Compact Header -->
-    <div class="flex items-start sm:items-center gap-3 md:gap-4 mb-4 md:mb-6">
-      <button id="pt-back" type="button" onclick="history.back()" aria-label="Back"
-        class="w-9 h-9 md:w-10 md:h-10 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent text-ink-mute transition-all">
-        <i class="bi bi-arrow-left text-[16px] md:text-[18px]"></i>
-      </button>
-      <div class="flex-1 min-w-0">
-        <div class="text-[10px] md:text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-0.5">Patient</div>
-        <div id="pt-name" class="text-[20px] md:text-[22px] font-bold text-ink tracking-tight truncate">—</div>
-        <div id="pt-phone" class="text-[12px] md:text-[13px] text-ink-mute mt-0.5">—</div>
-        <div id="pt-meta" class="hidden text-[11.5px] md:text-[12px] text-ink-faint mt-1 truncate"></div>
+    <!-- Header Card -->
+    <div class="bg-white rounded-2xl shadow-sm border border-hairline px-4 md:px-6 py-4 mb-4 md:mb-6 flex items-start sm:items-center justify-between gap-3 md:gap-4">
+      <div class="flex items-start sm:items-center gap-3 md:gap-4 min-w-0">
+        <button id="pt-back" type="button" onclick="history.back()" aria-label="Back"
+          class="w-9 h-9 md:w-10 md:h-10 shrink-0 grid place-items-center rounded-full bg-surface hover:bg-surface-hover border border-hairline text-ink-mute hover:text-ink transition-all">
+          <i class="bi bi-arrow-left text-[16px] md:text-[18px]"></i>
+        </button>
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-0.5">Patient Profile</div>
+          <div id="pt-name" class="text-[20px] md:text-[23px] font-bold text-ink tracking-tight truncate">—</div>
+          <div id="pt-phone" class="text-[12.5px] md:text-[13px] font-medium text-ink-mute mt-0.5 tnum">—</div>
+          <div id="pt-meta" class="hidden text-[11.5px] md:text-[12px] text-ink-faint mt-1 truncate"></div>
+        </div>
       </div>
+
       <!-- Admin-only action buttons -->
       <div id="pt-admin-actions" class="hidden items-center gap-2 shrink-0">
         <button id="pt-merge" type="button" title="Merge with another patient"
-          class="w-9 h-9 md:w-10 md:h-10 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all">
+          class="w-9 h-9 md:w-10 md:h-10 grid place-items-center rounded-full bg-surface hover:bg-surface-hover border border-hairline hover:border-accent hover:text-accent text-ink-mute transition-all">
           <i class="bi bi-intersect text-[15px] md:text-[16px]"></i>
         </button>
         <button id="pt-delete" type="button" title="Delete patient"
-          class="w-9 h-9 md:w-10 md:h-10 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-red-400 hover:text-red-500 text-ink-mute transition-all">
+          class="w-9 h-9 md:w-10 md:h-10 grid place-items-center rounded-full bg-surface hover:bg-red-50 border border-hairline hover:border-red-300 hover:text-red-600 text-ink-mute transition-all">
           <i class="bi bi-trash text-[15px] md:text-[16px]"></i>
         </button>
       </div>
@@ -75,7 +78,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
       </div>
 
-      <!-- RIGHT: Courier Addresses (conditional) + Compact History -->
+      <!-- RIGHT: Courier Addresses (conditional) + History -->
       <div class="lg:col-span-8 flex flex-col gap-4 md:gap-6">
 
         <!-- Courier Addresses Card (shown only when >= 1 address exists) -->
@@ -94,12 +97,12 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div id="pt-courier-list" class="divide-y divide-hairline"></div>
         </div>
 
-        <!-- Compact History & Upcoming Card -->
+        <!-- History & Upcoming Card -->
         <div class="bg-white rounded-2xl shadow-sm border border-hairline flex flex-col overflow-hidden">
           <div class="px-4 md:px-6 py-3 md:py-3.5 border-b border-hairline bg-surface-hover/40 shrink-0">
-            <div class="text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase">History & Upcoming</div>
+            <div class="text-[10px] md:text-[11px] font-bold tracking-widest text-ink-mute uppercase">Visit &amp; Follow-up History</div>
           </div>
-          <div id="pt-sections" class="max-h-[380px] md:max-h-[420px] overflow-y-auto divide-y divide-hairline"></div>
+          <div id="pt-sections" class="max-h-[460px] md:max-h-[520px] overflow-y-auto"></div>
         </div>
 
       </div>

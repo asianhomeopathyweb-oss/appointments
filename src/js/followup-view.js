@@ -19,8 +19,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   fu: null,
   clinicId: null,
-  saving: false,
-  completeOutcome: 'done'
+  saving: false
 };
 
 // ---------- entry ----------
@@ -52,11 +51,11 @@ function renderCategoryBadge(category) {
 
   if (category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL) {
     root.textContent = 'No-Show Call';
-    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200';
+    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200';
     root.classList.remove('hidden');
   } else if (category === FOLLOWUP_CATEGORIES.PENDING_REPORTS) {
     root.textContent = 'Pending Reports';
-    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200';
+    root.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider bg-purple-50 text-purple-800 border border-purple-200';
     root.classList.remove('hidden');
   } else {
     root.textContent = '';
@@ -64,18 +63,25 @@ function renderCategoryBadge(category) {
   }
 }
 
-function renderContextNote(note) {
+function renderContextNote(fu) {
   const root = $('#fu-context-note');
   if (!root) return;
 
-  const trimmed = (note || '').trim();
-  if (!trimmed) {
+  const parts = [];
+  const baseNote = (fu?.note || '').trim();
+  if (baseNote) parts.push(`Note: ${baseNote}`);
+  if (fu?.lastMoveNote) {
+    const fromText = fu.movedFromDate ? ` from ${fmtDate(fu.movedFromDate)}` : '';
+    parts.push(`Last move${fromText}: ${fu.lastMoveNote}`);
+  }
+
+  if (parts.length === 0) {
     root.textContent = '';
     root.classList.add('hidden');
     return;
   }
 
-  root.textContent = trimmed;
+  root.textContent = parts.join(' · ');
   root.classList.remove('hidden');
 }
 
@@ -91,7 +97,7 @@ function render() {
   setText('#fu-status-inline', statusLabel(f.status));
 
   renderCategoryBadge(f.category);
-  renderContextNote(f.note);
+  renderContextNote(f);
 
   const rel = $('#fu-due-rel');
   if (rel) {
@@ -117,17 +123,17 @@ function renderHistory() {
   const root = $('#fu-history');
   if (!root) return;
   const items = Array.isArray(state.fu.history) ? state.fu.history.slice().reverse() : [];
-  
+
   if (items.length === 0) {
     root.innerHTML = `<div class="text-[13px] text-ink-faint py-4 text-center">No history yet.</div>`;
     return;
   }
-  
+
   root.innerHTML = items.map((h) => `
     <div class="flex gap-4 py-3 border-b border-hairline/50 last:border-b-0 relative">
       <!-- Timeline dot -->
       <div class="w-2 h-2 rounded-full bg-accent/40 mt-1.5 shrink-0 relative z-10"></div>
-      
+
       <div class="flex-1 min-w-0">
         <div class="flex items-baseline justify-between gap-2">
           <div class="text-[13.5px] font-semibold text-ink">${esc(h.byName || 'System')}</div>
@@ -155,7 +161,7 @@ function renderActions() {
     <button type="button" data-action="call" class="w-full h-12 rounded-xl bg-accent hover:bg-accent-hover text-white text-[14px] font-bold transition-colors shadow-sm flex items-center justify-center gap-2">
       <i class="bi bi-telephone-fill"></i> Call Patient
     </button>
-    
+
     <!-- Secondary Actions -->
     <div class="grid grid-cols-2 gap-3 mt-3">
       <button type="button" data-action="book" class="h-11 rounded-xl bg-ink hover:bg-ink/90 text-white text-[13px] font-semibold transition-colors shadow-sm flex items-center justify-center gap-2">
@@ -250,37 +256,56 @@ function doBook() {
 }
 
 // ---------- Modal Logic ----------
-function setOutcomeChoice(outcome) {
-  state.completeOutcome = outcome === 'cancelled' ? 'cancelled' : 'done';
-  document.querySelectorAll('#fu-complete-panel [data-outcome]').forEach((btn) => {
-    const val = btn.getAttribute('data-outcome');
-    const active = val === state.completeOutcome;
-    if (!active) {
-      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold text-ink-mute hover:text-ink transition-all';
-    } else if (val === 'cancelled') {
-      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold bg-red-50 text-red-700 shadow-sm transition-all';
-    } else {
-      btn.className = 'flex-1 h-9 rounded-lg text-[13px] font-bold bg-white text-ink shadow-sm transition-all';
-    }
-  });
+function syncMoveOtherField() {
+  const reason = $('#fu-move-reason')?.value || '';
+  const wrap = $('#fu-move-other-wrap');
+  const noteEl = $('#fu-move-other-note');
+  const saveBtn = $('#fu-move-save');
+  const dateVal = $('#fu-move-date')?.value || '';
+
+  const isOther = reason === 'Other';
+  wrap?.classList.toggle('hidden', !isOther);
+
+  const hasNote = Boolean((noteEl?.value || '').trim());
+  if (saveBtn) {
+    saveBtn.disabled = !dateVal || (isOther && !hasNote);
+  }
+}
+
+function syncCompleteOtherField() {
+  const reason = $('#fu-complete-reason')?.value || '';
+  const wrap = $('#fu-complete-other-wrap');
+  const noteEl = $('#fu-complete-other-note');
+  const saveBtn = $('#fu-complete-save');
+
+  const isOther = reason === 'Other';
+  wrap?.classList.toggle('hidden', !isOther);
+
+  const hasNote = Boolean((noteEl?.value || '').trim());
+  if (saveBtn) {
+    saveBtn.disabled = isOther && !hasNote;
+  }
 }
 
 function openModal(title, type) {
   $('#fu-modal-title').textContent = title;
   $('#fu-move-panel').classList.add('hidden');
   $('#fu-complete-panel').classList.add('hidden');
-  
+
   if (type === 'move') {
     $('#fu-move-panel').classList.remove('hidden');
     $('#fu-move-date').value = state.fu.dueDate;
+    $('#fu-move-reason').value = 'No answer';
+    $('#fu-move-other-note').value = '';
+    syncMoveOtherField();
     setTimeout(() => {
       try { $('#fu-move-date').showPicker && $('#fu-move-date').showPicker(); } catch {}
     }, 150);
   } else if (type === 'complete') {
     $('#fu-complete-panel').classList.remove('hidden');
-    setOutcomeChoice('done');
-    $('#fu-complete-note').value = '';
-    setTimeout(() => $('#fu-complete-note').focus(), 150);
+    $('#fu-complete-reason').value = 'Recovered';
+    $('#fu-complete-other-note').value = '';
+    syncCompleteOtherField();
   }
 
   $('#fu-backdrop').classList.remove('hidden');
@@ -297,7 +322,7 @@ function closeModal() {
 function wireModal() {
   $('#fu-backdrop')?.addEventListener('click', closeModal);
   $('#fu-modal-close')?.addEventListener('click', closeModal);
-  
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#fu-modal').classList.contains('hidden')) closeModal();
   });
@@ -305,27 +330,63 @@ function wireModal() {
   $('#fu-move-date')?.addEventListener('click', () => {
     try { $('#fu-move-date').showPicker && $('#fu-move-date').showPicker(); } catch {}
   });
+  $('#fu-move-date')?.addEventListener('change', syncMoveOtherField);
+
+  $('#fu-move-reason')?.addEventListener('change', () => {
+    syncMoveOtherField();
+    if ($('#fu-move-reason')?.value === 'Other') {
+      setTimeout(() => $('#fu-move-other-note')?.focus(), 50);
+    }
+  });
+
+  $('#fu-move-other-note')?.addEventListener('input', syncMoveOtherField);
 
   $('#fu-move-save')?.addEventListener('click', () => {
     if (state.saving) return;
-    const d = $('#fu-move-date').value;
-    if (!d) return;
+    const d = $('#fu-move-date')?.value || '';
+    const reason = $('#fu-move-reason')?.value || 'No answer';
+    const otherNote = ($('#fu-move-other-note')?.value || '').trim();
+
+    if (!d) {
+      showToast('Pick a new due date', 'error');
+      return;
+    }
+    if (reason === 'Other' && !otherNote) {
+      showToast('Please enter a reason for Other', 'error');
+      $('#fu-move-other-note')?.focus();
+      return;
+    }
+
+    const finalNote = reason === 'Other' ? otherNote : reason;
     closeModal();
-    performMove(d);
+    performMove(d, finalNote);
   });
 
-  document.querySelectorAll('#fu-complete-panel [data-outcome]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setOutcomeChoice(btn.getAttribute('data-outcome'));
-    });
+  $('#fu-complete-reason')?.addEventListener('change', () => {
+    syncCompleteOtherField();
+    if ($('#fu-complete-reason')?.value === 'Other') {
+      setTimeout(() => $('#fu-complete-other-note')?.focus(), 50);
+    }
   });
+
+  $('#fu-complete-other-note')?.addEventListener('input', syncCompleteOtherField);
 
   $('#fu-complete-save')?.addEventListener('click', () => {
     if (state.saving) return;
-    const note = $('#fu-complete-note').value.trim();
-    const outcome = state.completeOutcome || 'done';
+    const selectEl = $('#fu-complete-reason');
+    const reason = selectEl?.value || 'Recovered';
+    const status = selectEl?.selectedOptions?.[0]?.getAttribute('data-status') || 'done';
+    const otherNote = ($('#fu-complete-other-note')?.value || '').trim();
+
+    if (reason === 'Other' && !otherNote) {
+      showToast('Please enter a reason for Other', 'error');
+      $('#fu-complete-other-note')?.focus();
+      return;
+    }
+
+    const finalNote = reason === 'Other' ? otherNote : reason;
     closeModal();
-    performComplete(outcome, note);
+    performComplete(status, finalNote);
   });
 }
 
@@ -333,12 +394,11 @@ function showMoveDialog() { openModal('Move Due Date', 'move'); }
 function showCompleteDialog() { openModal('Mark Follow-up Complete', 'complete'); }
 
 // ---------- Actions ----------
-async function performMove(newDate) {
+async function performMove(newDate, note) {
   if (state.saving) return;
-  const current = state.fu.dueDate;
   state.saving = true;
   try {
-    await move(state.fu.id, newDate, `Moved from ${current} to ${newDate}`);
+    await move(state.fu.id, newDate, note);
     showToast('Due date moved');
     state.fu = await getFollowup(state.fu.id);
     render();
@@ -352,7 +412,7 @@ async function performComplete(status, note) {
   state.saving = true;
   try {
     await resolve(state.fu.id, status, note);
-    showToast(status === 'done' ? 'Follow-up completed' : 'Follow-up marked no longer needed');
+    showToast(status === 'done' ? 'Follow-up completed' : 'Follow-up closed');
     state.fu = await getFollowup(state.fu.id);
     render();
   } catch (err) {

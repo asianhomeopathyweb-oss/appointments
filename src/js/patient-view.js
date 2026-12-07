@@ -7,9 +7,9 @@ import { me, isAdmin } from './lib/auth-guards.js';
 import { getActiveClinicId } from './lib/clinic-context.js';
 import { get as getPatient, updatePatient, mergePatients, deletePatient, checkPatientReferences } from './patients.js';
 import { listForPatient as listApptsForPatient } from './appointments.js';
-import { listForPatient as listFollowupsForPatient } from './followups.js';
+import { listForPatient as listFollowupsForPatient, FOLLOWUP_CATEGORIES } from './followups.js';
 import { openBillingDrawer } from './lib/billing-drawer.js';
-import { todayISO, fmtDate, fmtSlot, fmtRelative } from './date-utils.js';
+import { todayISO, fmtDate, fmtSlot } from './date-utils.js';
 import { createReferralController, normalizeAgeForSave } from './lib/patient-details.js';
 import {
   normalizeCourierAddressList,
@@ -374,7 +374,7 @@ function renderSections() {
   if (!root) return;
 
   if (state.loading) {
-    root.innerHTML = `<div class="p-8 text-center text-[13px] text-ink-mute">Loading...</div>`;
+    root.innerHTML = `<div class="p-8 text-center text-[13px] text-ink-mute">Loading history...</div>`;
     return;
   }
 
@@ -393,16 +393,16 @@ function renderSections() {
     .sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''));
 
   const parts = [];
-  if (upcoming.length > 0)  parts.push(section('Upcoming',  upcoming.length,  upcoming.map(apptRow).join('')));
-  if (past.length > 0)      parts.push(section('Past visits', past.length, past.map(apptRow).join('')));
-  if (followups.length > 0) parts.push(section('Follow-ups', followups.length, followups.map(fuRow).join('')));
-  if (cancelled.length > 0) parts.push(section('Cancelled', cancelled.length, cancelled.map(apptRow).join('')));
+  if (upcoming.length > 0)  parts.push(section('Upcoming Appointments', upcoming.length, upcoming.map(apptRow).join('')));
+  if (past.length > 0)      parts.push(section('Past Visits',          past.length,     past.map(apptRow).join('')));
+  if (followups.length > 0) parts.push(section('Follow-up Reminders',  followups.length, followups.map(fuRow).join('')));
+  if (cancelled.length > 0) parts.push(section('Cancelled Visits',     cancelled.length, cancelled.map(apptRow).join('')));
 
   if (parts.length === 0) {
     root.innerHTML = `
-      <div class="p-8 text-center">
-        <div class="text-[14px] text-ink-mute mb-1">No history yet.</div>
-        <div class="text-[12.5px] text-ink-faint">Book the first appointment to see it here.</div>
+      <div class="p-10 text-center">
+        <div class="text-[14px] font-semibold text-ink-mute mb-1">No history yet</div>
+        <div class="text-[12.5px] text-ink-faint">Book the first appointment to start building this patient's record.</div>
       </div>`;
     return;
   }
@@ -424,66 +424,170 @@ function renderSections() {
 function section(title, count, inner) {
   return `
     <div class="border-t border-hairline first:border-t-0">
-      <div class="px-4 md:px-6 pt-4 pb-1.5">
-        <div class="text-[10px] md:text-[11px] font-bold uppercase tracking-widest text-ink-faint">${esc(title)} &middot; ${count}</div>
+      <div class="px-4 md:px-6 pt-3.5 pb-1.5 bg-surface-hover/25 flex items-center justify-between">
+        <div class="text-[10.5px] font-bold uppercase tracking-widest text-ink-mute">${esc(title)}</div>
+        <div class="text-[11px] font-bold text-ink-faint tnum">${count}</div>
       </div>
-      ${inner}
+      <div class="divide-y divide-hairline/60">${inner}</div>
     </div>`;
+}
+
+function apptStatusInfo(a, today) {
+  const status = a.status || 'booked';
+  if (status === 'seen') {
+    const billed = a.notes && (a.notes.includes('Invoice:') || a.notes.includes('[No Bill]'));
+    return billed
+      ? { label: 'Completed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+      : { label: 'Visited · Unbilled', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+  }
+  if (status === 'cancelled') {
+    const reason = a.cancelledReason === 'no_show'
+      ? 'No show'
+      : a.cancelledReason === 'patient'
+        ? 'Cancelled by patient'
+        : a.cancelledReason === 'clinic'
+          ? 'Cancelled by clinic'
+          : 'Cancelled';
+    return { label: reason, cls: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  if (a.date < today) {
+    return { label: 'Past booking', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+  }
+  return { label: 'Booked', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
 }
 
 function apptRow(a) {
+  const today = todayISO();
   const status = a.status || 'booked';
-  const dot = status === 'seen'
-    ? '<i class="bi bi-check-circle-fill text-accent text-[14px]"></i>'
-    : status === 'cancelled'
-      ? '<i class="bi bi-dash-circle text-ink-faint text-[14px]"></i>'
-      : '<span class="inline-block w-2 h-2 rounded-full bg-ink-faint"></span>';
+  const info = apptStatusInfo(a, today);
   const nameStyle = status === 'cancelled' ? 'line-through text-ink-faint' : 'text-ink';
-  const meta = [];
-  if (a.type) meta.push(a.type === 'new' ? 'New' : 'Follow-up');
-  if (a.mode) meta.push(a.mode === 'call' ? 'Call' : 'Visit');
-  if (status === 'cancelled' && a.cancelledReason) meta.push('&middot; ' + a.cancelledReason.replace('_', ' '));
+
+  const typeBadge = a.type === 'new'
+    ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">New Visit</span>`
+    : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-sky-50 text-sky-700 border border-sky-200">Follow-up Visit</span>`;
+
+  const modeLabel = a.mode === 'call' ? 'Phone Call' : 'Clinic Visit';
+
   return `
     <div data-appt-id="${esc(a.id)}"
-      class="flex items-center gap-3 px-4 md:px-6 h-[56px] hover:bg-surface-hover cursor-pointer transition-colors">
-      <div class="w-[80px] shrink-0">
-        <div class="text-[12px] font-semibold text-ink tnum">${esc(fmtDate(a.date))}</div>
-        <div class="text-[11px] text-ink-faint tnum">${esc(fmtSlot(a.slot))}</div>
+      class="flex items-center justify-between gap-3 px-4 md:px-6 py-3 hover:bg-surface-hover cursor-pointer transition-colors">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[13px] font-bold ${nameStyle} tnum">Visit on ${esc(fmtDate(a.date))}</span>
+          <span class="text-[11.5px] text-ink-faint tnum">at ${esc(fmtSlot(a.slot))}</span>
+          ${typeBadge}
+        </div>
+        <div class="text-[12px] text-ink-mute mt-0.5 truncate">${esc(modeLabel)}</div>
       </div>
-      <div class="flex-1 min-w-0">
-        <div class="text-[13.5px] font-medium ${nameStyle} truncate">${esc(meta.join(' · '))}</div>
+      <div class="shrink-0 flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${info.cls}">${esc(info.label)}</span>
+        <i class="bi bi-chevron-right text-ink-faint text-[12px]"></i>
       </div>
-      <div class="shrink-0">${dot}</div>
     </div>`;
 }
 
+function followupStatusInfo(f, today) {
+  if (f.status === 'pending') {
+    if (f.dueDate && f.dueDate < today) {
+      return { label: 'Overdue call', cls: 'bg-red-50 text-red-700 border-red-200' };
+    }
+    if (f.dueDate === today) {
+      return { label: 'Call due today', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+    }
+    return { label: 'Call scheduled', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (f.status === 'done') {
+    return { label: 'Completed', cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+  }
+  if (f.status === 'superseded') {
+    return { label: 'Replaced', cls: 'bg-amber-50/80 text-amber-800 border-amber-200' };
+  }
+  if (f.status === 'booked') {
+    return { label: 'Booked visit', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+  }
+  return { label: 'Closed', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+}
+
+function followupCategoryBadge(category) {
+  if (category === FOLLOWUP_CATEGORIES.PENDING_REPORTS) {
+    return `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-purple-50 text-purple-700 border border-purple-200">Pending Reports</span>`;
+  }
+  if (category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL) {
+    return `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">No-Show Call</span>`;
+  }
+  return '';
+}
+
+function formatIsoIfPresent(val) {
+  if (!val) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return fmtDate(val);
+  return String(val);
+}
+
+function cleanMoveNote(rawNote) {
+  const n = String(rawNote || '').trim();
+  if (!n) return '';
+  const match = n.match(/^Moved from (\S+) to (\S+)$/i);
+  if (match) {
+    return `from ${formatIsoIfPresent(match[1])} to ${formatIsoIfPresent(match[2])}`;
+  }
+  return n;
+}
+
+function followupReasonText(f) {
+  if (f.status === 'superseded') {
+    return 'Replaced by a newer follow-up or visit';
+  }
+  if (f.lastMoveNote) {
+    const movedFrom = f.movedFromDate ? ` (from ${fmtDate(f.movedFromDate)})` : '';
+    return `Last move${movedFrom}: ${cleanMoveNote(f.lastMoveNote)}`;
+  }
+  if (f.note) {
+    return f.note;
+  }
+  const latest = Array.isArray(f.history) && f.history.length > 0
+    ? f.history[f.history.length - 1]
+    : null;
+  if (latest?.note && !/^Moved from /i.test(latest.note)) {
+    return latest.note;
+  }
+  return '';
+}
+
 function fuRow(f) {
-  const statusPill = f.status === 'pending'
-    ? `<span class="text-[11px] font-bold text-accent">pending</span>`
-    : f.status === 'done'
-      ? `<span class="text-[11px] text-ink-mute">done</span>`
-      : f.status === 'superseded'
-        ? `<span class="text-[11px] text-ink-faint">superseded</span>`
-        : `<span class="text-[11px] text-ink-faint">${esc(f.status || '')}</span>`;
+  const today = todayISO();
+  const info = followupStatusInfo(f, today);
+  const catBadge = followupCategoryBadge(f.category);
+  const reason = followupReasonText(f);
+
+  const detailBits = [];
+  if (f.seenOn) {
+    const label = f.category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL ? 'Missed visit on' : 'After visit on';
+    detailBits.push(`${label} ${fmtDate(f.seenOn)}`);
+  }
+  if (f.intervalDays) detailBits.push(`Gap: ${intervalLabel(f.intervalDays)}`);
+  if (detailBits.length === 0) detailBits.push('Follow-up reminder');
+
   return `
     <div data-fu-id="${esc(f.id)}"
-      class="flex items-center gap-3 px-4 md:px-6 h-[56px] hover:bg-surface-hover cursor-pointer transition-colors">
-      <div class="w-[80px] shrink-0">
-        <div class="text-[12px] font-semibold text-ink tnum">${esc(fmtDate(f.dueDate))}</div>
-        <div class="text-[11px] text-ink-faint">${esc(fmtRelative(f.dueDate))}</div>
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="text-[12.5px] text-ink-mute truncate">
-          ${f.seenOn ? `seen ${esc(fmtDate(f.seenOn))}` : ''}
-          ${f.intervalDays ? `<span class="mx-1 text-ink-faint">&middot;</span>${esc(intervalLabel(f.intervalDays))}` : ''}
+      class="flex items-start justify-between gap-3 px-4 md:px-6 py-3 hover:bg-surface-hover cursor-pointer transition-colors">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[13px] font-bold text-ink tnum">Call due: ${esc(fmtDate(f.dueDate))}</span>
+          ${catBadge}
         </div>
+        <div class="text-[12px] text-ink-mute mt-0.5 truncate">${esc(detailBits.join(' · '))}</div>
+        ${reason ? `<div class="text-[11.5px] text-ink-mute bg-surface-hover/70 border border-hairline/70 rounded-lg px-2 py-1 mt-1.5 truncate">${esc(reason)}</div>` : ''}
       </div>
-      <div class="shrink-0">${statusPill}</div>
+      <div class="shrink-0 flex items-center gap-2 pt-0.5">
+        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${info.cls}">${esc(info.label)}</span>
+        <i class="bi bi-chevron-right text-ink-faint text-[12px]"></i>
+      </div>
     </div>`;
 }
 
 function intervalLabel(days) {
-  const map = { 7: '1 week', 15: '15 days', 30: '1 month', 60: '2 months', 90: '3 months', 180: '6 months', 365: '12 months' };
+  const map = { 3: '3 days', 7: '1 week', 15: '15 days', 30: '1 month', 60: '2 months', 90: '3 months', 180: '6 months', 365: '12 months' };
   return map[days] || (days ? `${days} days` : '—');
 }
 

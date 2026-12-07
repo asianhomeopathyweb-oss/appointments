@@ -126,6 +126,33 @@ import AppLayout from '../layouts/AppLayout.astro';
       return '';
     }
 
+    function isPriorityReportOrNoShow(item) {
+      return (
+        item?.category === FOLLOWUP_CATEGORIES.PENDING_REPORTS ||
+        item?.category === FOLLOWUP_CATEGORIES.NO_SHOW_CALL
+      );
+    }
+
+    function isMovedItem(item) {
+      if (Boolean((item?.lastMoveNote || '').trim())) return true;
+      const history = Array.isArray(item?.history) ? item.history : [];
+      return history.some((h) => h?.action === 'moved');
+    }
+
+    function pendingSortRank(item) {
+      if (isPriorityReportOrNoShow(item)) return 0;
+      if (!isMovedItem(item)) return 1;
+      return 2;
+    }
+
+    function sortPendingItems(items) {
+      return (items || []).slice().sort((a, b) => {
+        const rankDiff = pendingSortRank(a) - pendingSortRank(b);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.patientName || '').toLowerCase().localeCompare((b.patientName || '').toLowerCase());
+      });
+    }
+
     function formatIsoIfPresent(val) {
       if (!val) return '';
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return fmtDate(val);
@@ -404,7 +431,7 @@ import AppLayout from '../layouts/AppLayout.astro';
           listDue(state.clinicId, horizonISO)
         ]);
 
-        state.items = forDate;
+        state.items = sortPendingItems(forDate);
         state.activity = allRecent.filter((f) => {
           const latest = getLatestAction(f);
           const actionDate = localDateFromValue(latest?.at) || localDateFromValue(f.updatedAt);

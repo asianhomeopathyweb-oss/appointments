@@ -132,6 +132,26 @@ function renderHeader() {
   }
 }
 
+function getCoveredSlotSet(slots, appointments) {
+  const covered = new Set();
+  if (!Array.isArray(slots) || slots.length === 0) return covered;
+
+  for (const a of appointments || []) {
+    if (!a?.slot || a.status === 'cancelled') continue;
+    const duration = Math.max(1, Number(a.durationSlots) || 1);
+    if (duration <= 1) continue;
+
+    const startIdx = slots.indexOf(a.slot);
+    if (startIdx === -1) continue;
+
+    const endIdx = Math.min(slots.length, startIdx + duration);
+    for (let i = startIdx + 1; i < endIdx; i++) {
+      covered.add(slots[i]);
+    }
+  }
+  return covered;
+}
+
 function renderGrid() {
   const tableRoot = $('#day-grid');
   const mobileRoot = $('#day-mobile-list');
@@ -151,6 +171,7 @@ function renderGrid() {
 
   const slots = generateSlots(state.schedule);
   const grouped = groupBySlot(state.appointments);
+  const coveredSlots = getCoveredSlotSet(slots, state.appointments);
 
   let tableHtml = '';
   let mobileHtml = '';
@@ -159,6 +180,8 @@ function renderGrid() {
     const appts = grouped[slot] || [];
 
     if (appts.length === 0) {
+      if (coveredSlots.has(slot)) return;
+
       tableHtml += `
         <tr class="bg-slate-50/35 hover:bg-teal-50/75 transition-colors group cursor-pointer" data-empty-slot="${slot}">
           <td class="px-4 md:px-5 py-3 md:py-3.5 text-[13px] md:text-[14px] font-bold text-slate-600 group-hover:text-teal-800 whitespace-nowrap border-l-4 border-l-transparent group-hover:border-l-teal-400">${fmtSlot(slot)}</td>

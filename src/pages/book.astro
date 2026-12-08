@@ -60,9 +60,16 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
 
       <div class="hidden md:block mt-auto p-6 bg-surface-hover/30">
-        <div class="space-y-3 text-[13px] mb-6">
+        <div class="space-y-3 text-[13px] mb-4">
           <div class="flex justify-between items-center"><span class="text-ink-mute">Date</span><span id="summary-date" class="text-ink font-semibold">—</span></div>
           <div class="flex justify-between items-center"><span class="text-ink-mute">Time</span><span id="summary-slot" class="text-ink font-semibold">—</span></div>
+        </div>
+        <div id="same-family-wrap" class="hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-900">
+          <p id="same-family-text" class="mb-2 leading-snug"></p>
+          <label class="flex items-center gap-2 font-semibold cursor-pointer select-none">
+            <input id="same-family-checkbox" type="checkbox" class="w-4 h-4 rounded border-amber-400 text-accent focus:ring-accent/30" />
+            <span>Same-family booking</span>
+          </label>
         </div>
         <button id="book-save-desktop" type="button" disabled
           class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[14px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">

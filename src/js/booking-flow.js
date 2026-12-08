@@ -30,7 +30,9 @@ const state = {
   mode: 'visit',
   saving: false,
   creatingPatient: false,
-  weekStart: todayISO()
+  weekStart: todayISO(),
+  slotConflict: null,
+  sameFamilyConfirmed: false
 };
 
 const npReferralCtrl = createReferralController('np', {
@@ -55,7 +57,12 @@ export async function startBookingFlow() {
 
   await refreshExisting();
 
+  if (state.slot) {
+    await evaluateSlotConflict(state.slot);
+  }
+
   renderSlotGrid();
+  renderSameFamilyGuard();
   renderSummary();
   updateToggles();
 }
@@ -129,8 +136,76 @@ async function selectPatient(patient) {
     state.mode = 'visit';
   }
 
+  if (state.slot) {
+    await evaluateSlotConflict(state.slot);
+  }
+
   updateToggles();
+  renderSameFamilyGuard();
   renderSummary();
+}
+
+async function evaluateSlotConflict(slot) {
+  state.sameFamilyConfirmed = false;
+  const cb = $('#same-family-checkbox');
+  if (cb) cb.checked = false;
+
+  if (!slot) {
+    state.slotConflict = null;
+    return null;
+  }
+
+  const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
+  let occ = { count: 0, conflict: null };
+  try {
+    occ = await checkSlotOccupancy({
+      clinicId: state.clinicId,
+      dateISO: state.dateISO,
+      slot,
+      durationSlots: duration
+    });
+  } catch {}
+
+  state.slotConflict = occ.count > 0 ? occ.conflict : null;
+  return occ;
+}
+
+function isMultiSlotBlockConflict(conflict) {
+  return Boolean(conflict && (conflict.isDurationConflict || (Number(conflict.durationSlots) || 1) > 1));
+}
+
+function renderSameFamilyGuard() {
+  const wrap = $('#same-family-wrap');
+  const textEl = $('#same-family-text');
+  const cb = $('#same-family-checkbox');
+  const warnBadge = $('#book-warn');
+
+  const conflict = state.slotConflict;
+  const isBlock = isMultiSlotBlockConflict(conflict);
+
+  if (warnBadge) {
+    warnBadge.hidden = !conflict;
+    if (conflict) {
+      warnBadge.textContent = isBlock
+        ? `Inside ${conflict.slotRangeLabel || 'multi-slot'} (${conflict.patientName})`
+        : `Slot has existing booking (${conflict.patientName})`;
+    }
+  }
+
+  if (!wrap) return;
+
+  if (!isBlock) {
+    wrap.classList.add('hidden');
+    state.sameFamilyConfirmed = false;
+    if (cb) cb.checked = false;
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  if (textEl) {
+    textEl.textContent = `This slot overlaps ${conflict.slotRangeLabel || 'a multi-slot booking'} for ${conflict.patientName}. Confirm only if this is a same-family booking.`;
+  }
+  if (cb) cb.checked = state.sameFamilyConfirmed;
 }
 
 function renderDateStrip() {
@@ -163,11 +238,14 @@ function renderDateStrip() {
     el.addEventListener('click', async () => {
       state.dateISO = el.getAttribute('data-day');
       state.slot = null;
+      state.slotConflict = null;
+      state.sameFamilyConfirmed = false;
       renderDateStrip();
 
       $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
       await refreshExisting();
       renderSlotGrid();
+      renderSameFamilyGuard();
       renderSummary();
     });
   });
@@ -218,29 +296,23 @@ function renderSlotGrid() {
   root.querySelectorAll('[data-slot]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const slot = btn.getAttribute('data-slot');
+      const occ = await evaluateSlotConflict(slot) || { count: 0, conflict: null };
 
-      const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
-
-      let occ = { count: 0, conflict: null };
-      try {
-        occ = await checkSlotOccupancy({
-          clinicId: state.clinicId,
-          dateISO: state.dateISO,
-          slot: slot,
-          durationSlots: duration
-        });
-      } catch {}
-
-      if (occ.count > 0) {
+      if (occ.count > 0 && !isMultiSlotBlockConflict(occ.conflict)) {
         const who = occ.conflict?.patientName || 'another patient';
         const proceed = confirm(
           `This time conflicts with ${who}. Are you booking a family member or overbooking? Click OK to force.`
         );
-        if (!proceed) return;
+        if (!proceed) {
+          state.slotConflict = null;
+          renderSameFamilyGuard();
+          return;
+        }
       }
 
       state.slot = slot;
       renderSlotGrid();
+      renderSameFamilyGuard();
       renderSummary();
     });
   });
@@ -263,7 +335,9 @@ function renderSummary() {
   const saveDesktop = $('#book-save-desktop');
   const saveMobile = $('#book-save');
 
-  const ready = state.patient && state.slot && !state.saving;
+  const needsSameFamily = isMultiSlotBlockConflict(state.slotConflict);
+  const familyGateOk = !needsSameFamily || state.sameFamilyConfirmed;
+  const ready = Boolean(state.patient && state.slot && familyGateOk && !state.saving);
   const label = state.saving ? 'Saving...' : 'Book Appointment';
 
   if (saveDesktop) { saveDesktop.disabled = !ready; saveDesktop.textContent = label; }
@@ -302,6 +376,14 @@ function wireEvents() {
   const createBtn = $('#patient-create');
   const cancelBtn = $('#book-cancel');
   const clearBtn = $('#patient-clear');
+  const familyCb = $('#same-family-checkbox');
+
+  if (familyCb) {
+    familyCb.addEventListener('change', (e) => {
+      state.sameFamilyConfirmed = Boolean(e.target.checked);
+      renderSummary();
+    });
+  }
 
   const prev = $('#day-prev');
   const next = $('#day-next');
@@ -315,10 +397,13 @@ function wireEvents() {
         state.dateISO = e.target.value;
         state.weekStart = state.dateISO;
         state.slot = null;
+        state.slotConflict = null;
+        state.sameFamilyConfirmed = false;
         renderDateStrip();
         $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
         await refreshExisting();
         renderSlotGrid();
+        renderSameFamilyGuard();
         renderSummary();
       }
     });
@@ -374,9 +459,11 @@ function wireEvents() {
   }
 
   document.querySelectorAll('[data-type]').forEach((el) => {
-    el.addEventListener('click', () => {
+    el.addEventListener('click', async () => {
       state.type = el.getAttribute('data-type');
+      if (state.slot) await evaluateSlotConflict(state.slot);
       updateToggles();
+      renderSameFamilyGuard();
       renderSummary();
     });
   });
@@ -395,7 +482,10 @@ function wireEvents() {
         return;
       }
       state.slot = null;
+      state.slotConflict = null;
+      state.sameFamilyConfirmed = false;
       renderSlotGrid();
+      renderSameFamilyGuard();
       renderSummary();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -499,7 +589,17 @@ async function save() {
     occ = { count: 0, conflict: null };
   }
 
-  if (occ.count > 0) {
+  state.slotConflict = occ.count > 0 ? occ.conflict : null;
+  renderSameFamilyGuard();
+
+  if (occ.count > 0 && isMultiSlotBlockConflict(occ.conflict) && !state.sameFamilyConfirmed) {
+    showToast('Confirm same-family booking to book inside a multi-slot visit', 'error');
+    state.saving = false;
+    renderSummary();
+    return;
+  }
+
+  if (occ.count > 0 && !isMultiSlotBlockConflict(occ.conflict)) {
     const who = occ.conflict?.patientName || 'another patient';
     const proceed = confirm(
       `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Book anyway?`
@@ -512,6 +612,7 @@ async function save() {
   }
 
   const order = (state.existingBySlot[state.slot] || 0) + 1;
+  const notes = state.sameFamilyConfirmed ? '[Same family]' : '';
 
   const payload = {
     clinicId: state.clinicId,
@@ -528,7 +629,7 @@ async function save() {
     status: 'booked',
     source: 'frontdesk',
     cancelledReason: '',
-    notes: ''
+    notes
   };
 
   try {

@@ -6,6 +6,7 @@ import { me } from './lib/auth-guards.js';
 import { getActiveClinicId, getActiveClinic } from './lib/clinic-context.js';
 import { searchByName, searchByPhone, create as createPatient, get as getPatient } from './patients.js';
 import { create as createAppointment, listForDay, listForPatient } from './appointments.js';
+import { markBooked } from './followups.js';
 import { slotsForType, fitsInGrid, checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { generateSlots, isDayOpen } from './slot-grid.js';
 import { todayISO, fmtDate, fmtSlot, addDays, isoToDate } from './date-utils.js';
@@ -26,6 +27,7 @@ const state = {
   slots: [],
   existingBySlot: {},
   patient: null,
+  followupId: null,
   type: 'followup',
   mode: 'visit',
   saving: false,
@@ -80,8 +82,10 @@ async function readQueryParams() {
   const d = p.get('date');
   const s = p.get('slot');
   const pid = p.get('patientId');
+  const fuid = p.get('followupId');
   if (d) state.dateISO = d;
   if (s) state.slot = s;
+  if (fuid) state.followupId = fuid;
   if (pid) {
     try {
       const patient = await getPatient(pid);
@@ -412,6 +416,7 @@ function wireEvents() {
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
       state.patient = null;
+      state.followupId = null;
       const searchWrap = $('#patient-search-wrap');
       const selectedWrap = $('#patient-selected-wrap');
       if (searchWrap) searchWrap.classList.remove('hidden');
@@ -633,8 +638,21 @@ async function save() {
   };
 
   try {
-    await createAppointment(payload);
+    const createdId = await createAppointment(payload);
     invalidateOccupancy(state.clinicId, state.dateISO);
+
+    if (state.followupId) {
+      try {
+        await markBooked(
+          state.followupId,
+          createdId || null,
+          `Booked for ${fmtDate(state.dateISO)} at ${fmtSlot(state.slot)}`
+        );
+      } catch (fuErr) {
+        console.warn('Could not mark follow-up as booked:', fuErr);
+      }
+    }
+
     showToast('Appointment booked', 'success');
     const back = '/day?date=' + state.dateISO;
     setTimeout(() => { location.replace(back); }, 300);

@@ -193,7 +193,7 @@ function intervalLabel(days) {
 }
 
 function statusLabel(s) {
-  return { pending: 'Pending', done: 'Done', cancelled: 'Cancelled', superseded: 'Superseded' }[s] || s || '—';
+  return { pending: 'Pending', done: 'Done', cancelled: 'Cancelled', superseded: 'Replaced', booked: 'Booked' }[s] || s || '—';
 }
 
 function historyActionLabel(action) {
@@ -201,7 +201,8 @@ function historyActionLabel(action) {
     created: 'Created',
     done: 'Completed',
     cancelled: 'No longer needed',
-    superseded: 'Superseded',
+    superseded: 'Replaced',
+    booked: 'Booked',
     moved: 'Moved',
     note: 'Note added'
   };
@@ -251,8 +252,11 @@ function doCall() {
 }
 
 function doBook() {
-  const url = `/book?patientId=${encodeURIComponent(state.fu.patientId)}`;
-  location.href = url;
+  const params = new URLSearchParams();
+  if (state.fu.patientId) params.set('patientId', state.fu.patientId);
+  if (state.fu.dueDate) params.set('date', state.fu.dueDate);
+  if (state.fu.id) params.set('followupId', state.fu.id);
+  location.href = `/book?${params.toString()}`;
 }
 
 // ---------- Modal Logic ----------

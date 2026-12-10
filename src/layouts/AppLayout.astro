@@ -19,7 +19,8 @@ const path = Astro.url.pathname;
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
   <style>
-    #billing-drawer {
+    #billing-drawer,
+    #pharmacy-drawer {
       inset: 0 !important;
       width: 100vw !important;
       max-width: 100vw !important;
@@ -27,7 +28,8 @@ const path = Astro.url.pathname;
       max-height: 100dvh !important;
       border-radius: 0 !important;
     }
-    #billing-iframe {
+    #billing-iframe,
+    #pharmacy-iframe {
       display: block;
       will-change: transform;
       touch-action: pan-y !important;
@@ -47,6 +49,15 @@ const path = Astro.url.pathname;
     
     <div class="flex-1"></div>
     <div class="flex items-center gap-2">
+      <button id="header-pharmacy-stock-btn" type="button" class="h-8 px-2.5 rounded-md border border-hairline bg-white hover:bg-surface-hover text-[12.5px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+        <i class="bi bi-capsule text-[13px] text-accent"></i> <span>Stock</span>
+      </button>
+      <button id="header-pharmacy-order-btn" type="button" class="h-8 px-2.5 rounded-md border border-hairline bg-white hover:bg-surface-hover text-[12.5px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+        <i class="bi bi-cart-plus text-[13px] text-accent"></i> <span>Order</span>
+      </button>
+      <button id="header-billing-btn" type="button" class="h-8 px-3 rounded-md bg-accent hover:opacity-90 text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-opacity cursor-pointer">
+        <i class="bi bi-receipt text-[13px]"></i> <span>Create Invoice</span>
+      </button>
       <slot name="header-right" />
     </div>
   </header>
@@ -103,6 +114,16 @@ const path = Astro.url.pathname;
         <a href="https://casepapers.asianhomeocare.in" target="_blank" data-admin-only="true" class={`flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover`}>
           <i class="bi bi-file-medical text-[15px]"></i> <span>Case Papers</span>
         </a>
+
+        <!-- Pharmacy Section -->
+        <div class="h-px bg-hairline my-2 mx-2"></div>
+        <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-mute">Pharmacy</div>
+        <button id="sidebar-pharmacy-stock-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+          <i class="bi bi-capsule text-[15px]"></i> <span>Stock</span>
+        </button>
+        <button id="sidebar-pharmacy-order-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+          <i class="bi bi-cart3 text-[15px]"></i> <span>Orders</span>
+        </button>
 
         <!-- Divider -->
         <div class="h-px bg-hairline my-2 mx-2"></div>
@@ -175,6 +196,16 @@ const path = Astro.url.pathname;
             <i class="bi bi-file-medical text-[15px]"></i> <span>Case Papers</span>
           </a>
 
+          <!-- Pharmacy Section (Mobile) -->
+          <div class="h-px bg-hairline my-2 mx-2"></div>
+          <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-mute">Pharmacy</div>
+          <button id="mobile-pharmacy-stock-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+            <i class="bi bi-capsule text-[15px]"></i> <span>Stock</span>
+          </button>
+          <button id="mobile-pharmacy-order-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+            <i class="bi bi-cart3 text-[15px]"></i> <span>Orders</span>
+          </button>
+
           <!-- Divider (Mobile) -->
           <div class="h-px bg-hairline my-2 mx-2"></div>
 
@@ -225,11 +256,32 @@ const path = Astro.url.pathname;
     </div>
   </div>
 
+  <!-- PHARMACY IFRAME MODAL (full-screen block layout — no flex) -->
+  <div id="pharmacy-backdrop" class="hidden fixed inset-0 z-[90] bg-black/40 backdrop-blur-sm opacity-0 transition-opacity duration-300"></div>
+
+  <div id="pharmacy-drawer" class="hidden fixed z-[100] inset-0 w-full bg-white transition-all duration-300 opacity-0 block"
+       style="height: 100dvh; max-height: 100dvh;">
+    <div class="h-[52px] border-b border-hairline flex items-center justify-between px-4 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
+      <div id="pharmacy-drawer-title" class="text-[14px] font-bold text-ink">Pharmacy</div>
+      <button id="pharmacy-close" type="button" aria-label="Close Pharmacy" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute cursor-pointer">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+    <div class="absolute left-0 right-0 bottom-0 overflow-hidden" style="top: 52px;">
+      <iframe
+        id="pharmacy-iframe"
+        class="w-full h-full border-none block"
+        style="width: 100%; height: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;"
+      ></iframe>
+    </div>
+  </div>
+
   <script>
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
     import { initClinicSwitcher } from '../js/lib/clinic-switcher.js';
     import { signOut } from '../js/lib/auth.js';
     import { closeBillingDrawer, openBillingDrawer } from '../js/lib/billing-drawer.js';
+    import { closePharmacyDrawer, openPharmacyDrawer } from '../js/lib/pharmacy-drawer.js';
 
     // Mobile Drawer Logic
     const drawer = document.getElementById('mobile-drawer');
@@ -275,6 +327,35 @@ const path = Astro.url.pathname;
     document.getElementById('mobile-billing-btn')?.addEventListener('click', () => {
       closeDrawer();
       setTimeout(() => openBillingDrawer(), 300);
+    });
+
+    // Desktop Header Quick Buttons
+    document.getElementById('header-billing-btn')?.addEventListener('click', () => {
+      openBillingDrawer();
+    });
+    document.getElementById('header-pharmacy-stock-btn')?.addEventListener('click', () => {
+      openPharmacyDrawer('stock');
+    });
+    document.getElementById('header-pharmacy-order-btn')?.addEventListener('click', () => {
+      openPharmacyDrawer('orders');
+    });
+
+    // Pharmacy Modal Close & Sidebar Buttons
+    document.getElementById('pharmacy-close')?.addEventListener('click', closePharmacyDrawer);
+    document.getElementById('pharmacy-backdrop')?.addEventListener('click', closePharmacyDrawer);
+    document.getElementById('sidebar-pharmacy-stock-btn')?.addEventListener('click', () => {
+      openPharmacyDrawer('stock');
+    });
+    document.getElementById('sidebar-pharmacy-order-btn')?.addEventListener('click', () => {
+      openPharmacyDrawer('orders');
+    });
+    document.getElementById('mobile-pharmacy-stock-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      setTimeout(() => openPharmacyDrawer('stock'), 300);
+    });
+    document.getElementById('mobile-pharmacy-order-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      setTimeout(() => openPharmacyDrawer('orders'), 300);
     });
 
     // Logout logic

@@ -103,17 +103,13 @@ const path = Astro.url.pathname;
         <div class="h-px bg-hairline my-2 mx-2"></div>
 
         <!-- Ecosystem Links & Actions -->
-        <button id="sidebar-billing-btn" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+        <button id="sidebar-billing-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
           <i class="bi bi-receipt text-[15px]"></i> <span>Create Invoice</span>
         </button>
 
-        <a href="https://billbook.asianhomeocare.in" target="_blank" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover">
-          <i class="bi bi-box-arrow-up-right text-[15px]"></i> <span>BillBook Dashboard</span>
-        </a>
-        
-        <a href="https://casepapers.asianhomeocare.in" target="_blank" data-admin-only="true" class={`flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover`}>
-          <i class="bi bi-file-medical text-[15px]"></i> <span>Case Papers</span>
-        </a>
+        <button id="sidebar-payment-in-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+          <i class="bi bi-cash-coin text-[15px]"></i> <span>Payment-In</span>
+        </button>
 
         <!-- Pharmacy Section -->
         <div class="h-px bg-hairline my-2 mx-2"></div>
@@ -142,7 +138,7 @@ const path = Astro.url.pathname;
 
       <!-- Desktop Logout -->
       <div class="p-2 border-t border-hairline mt-auto">
-        <button id="logout-desktop" class="w-full flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] text-red-500 hover:bg-red-50 transition-colors font-medium">
+        <button id="logout-desktop" type="button" class="w-full flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] text-red-500 hover:bg-red-50 transition-colors font-medium">
           <i class="bi bi-box-arrow-right text-[15px]"></i> <span>Sign Out</span>
         </button>
       </div>
@@ -154,7 +150,7 @@ const path = Astro.url.pathname;
       <aside id="mobile-drawer-panel" class="absolute inset-y-0 left-0 w-[260px] bg-white -translate-x-full transition-transform duration-300 flex flex-col">
         <div class="flex items-center justify-between h-[52px] px-4 border-b border-hairline shrink-0">
           <span class="font-semibold text-[14px]">Menu</span>
-          <button id="mobile-drawer-close" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover">
+          <button id="mobile-drawer-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover">
             <i class="bi bi-x-lg text-[16px]"></i>
           </button>
         </div>
@@ -184,17 +180,13 @@ const path = Astro.url.pathname;
           <div class="h-px bg-hairline my-2 mx-2"></div>
 
           <!-- Ecosystem Links (Mobile) -->
-          <button id="mobile-billing-btn" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+          <button id="mobile-billing-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
             <i class="bi bi-receipt text-[15px]"></i> <span>Create Invoice</span>
           </button>
 
-          <a href="https://billbook.asianhomeocare.in" target="_blank" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover">
-            <i class="bi bi-box-arrow-up-right text-[15px]"></i> <span>BillBook Dashboard</span>
-          </a>
-          
-          <a href="https://casepapers.asianhomeocare.in" target="_blank" data-admin-only="true" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover">
-            <i class="bi bi-file-medical text-[15px]"></i> <span>Case Papers</span>
-          </a>
+          <button id="mobile-payment-in-btn" type="button" class="flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] transition-colors text-ink-mute hover:bg-surface-hover w-full text-left">
+            <i class="bi bi-cash-coin text-[15px]"></i> <span>Payment-In</span>
+          </button>
 
           <!-- Pharmacy Section (Mobile) -->
           <div class="h-px bg-hairline my-2 mx-2"></div>
@@ -223,7 +215,7 @@ const path = Astro.url.pathname;
 
         <!-- Mobile Logout -->
         <div class="p-2 border-t border-hairline">
-          <button id="logout-mobile" class="w-full flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] text-red-500 hover:bg-red-50 transition-colors font-medium">
+          <button id="logout-mobile" type="button" class="w-full flex items-center gap-2.5 px-3 h-10 rounded-lg text-[14px] text-red-500 hover:bg-red-50 transition-colors font-medium">
             <i class="bi bi-box-arrow-right text-[15px]"></i> <span>Sign Out</span>
           </button>
         </div>
@@ -242,8 +234,8 @@ const path = Astro.url.pathname;
   <div id="billing-drawer" class="hidden fixed z-[100] inset-0 w-full bg-white transition-all duration-300 opacity-0 block"
        style="height: 100dvh; max-height: 100dvh;">
     <div class="h-[52px] border-b border-hairline flex items-center justify-between px-4 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
-      <div class="text-[14px] font-bold text-ink">BillBook — Invoice</div>
-      <button id="billing-close" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute">
+      <div id="billing-drawer-title" class="text-[14px] font-bold text-ink">BillBook — Invoice</div>
+      <button id="billing-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute">
         <i class="bi bi-x-lg"></i>
       </button>
     </div>
@@ -280,7 +272,7 @@ const path = Astro.url.pathname;
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
     import { initClinicSwitcher } from '../js/lib/clinic-switcher.js';
     import { signOut } from '../js/lib/auth.js';
-    import { closeBillingDrawer, openBillingDrawer } from '../js/lib/billing-drawer.js';
+    import { closeBillingDrawer, openBillingDrawer, openPaymentInDrawer } from '../js/lib/billing-drawer.js';
     import { closePharmacyDrawer, openPharmacyDrawer } from '../js/lib/pharmacy-drawer.js';
 
     // Mobile Drawer Logic
@@ -318,15 +310,22 @@ const path = Astro.url.pathname;
     document.getElementById('billing-close')?.addEventListener('click', closeBillingDrawer);
     document.getElementById('billing-backdrop')?.addEventListener('click', closeBillingDrawer);
 
-    // Sidebar Billing Button (Desktop)
+    // Sidebar Billing & Payment-In Buttons
     document.getElementById('sidebar-billing-btn')?.addEventListener('click', () => {
-      openBillingDrawer(); // Opens with no patient selected
+      openBillingDrawer();
+    });
+    document.getElementById('sidebar-payment-in-btn')?.addEventListener('click', () => {
+      openPaymentInDrawer();
     });
 
-    // Mobile Sidebar Billing Button
+    // Mobile Sidebar Billing & Payment-In Buttons
     document.getElementById('mobile-billing-btn')?.addEventListener('click', () => {
       closeDrawer();
       setTimeout(() => openBillingDrawer(), 300);
+    });
+    document.getElementById('mobile-payment-in-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      setTimeout(() => openPaymentInDrawer(), 300);
     });
 
     // Desktop Header Quick Buttons

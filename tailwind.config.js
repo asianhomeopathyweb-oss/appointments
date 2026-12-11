@@ -9,6 +9,8 @@ module.exports = {
         'accent': '#0d8a7a',
         'accent-hover': '#0b7566',
         'accent-soft': '#e6f4f1',
+        'sidebar': '#08473f',
+        'sidebar-border': '#0c5c52',
         'ink': '#1a1d21',
         'ink-mute': '#6b7280',
         'ink-faint': '#9ca3af',

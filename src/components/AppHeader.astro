@@ -1,0 +1,44 @@
+---
+---
+
+<!-- Desktop Header -->
+<header class="hidden md:flex items-center justify-end gap-2 h-[44px] px-3.5 border-b border-hairline bg-surface sticky top-0 z-30">
+  <div class="inline-flex items-center gap-1.5">
+    <button id="header-pharmacy-stock-btn" type="button" class="h-7 px-2.5 rounded-md border border-hairline bg-surface-hover hover:bg-surface-press text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <i class="bi bi-capsule text-[12.5px] text-accent"></i>
+      <span>Stock</span>
+    </button>
+
+    <button id="header-pharmacy-order-btn" type="button" class="h-7 px-2.5 rounded-md border border-hairline bg-surface-hover hover:bg-surface-press text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <i class="bi bi-cart-plus text-[12.5px] text-accent"></i>
+      <span>Order</span>
+    </button>
+  </div>
+
+  <div class="h-3.5 w-px bg-hairline mx-0.5"></div>
+
+  <div class="inline-flex items-center gap-1.5">
+    <button id="header-billing-btn" type="button" class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hover text-surface text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <i class="bi bi-receipt text-[12.5px]"></i>
+      <span>Create Invoice</span>
+    </button>
+
+    <button id="header-payment-in-btn" type="button" class="h-7 px-2.5 rounded-md border border-hairline bg-surface hover:bg-surface-hover text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <i class="bi bi-cash-coin text-[12.5px] text-accent"></i>
+      <span>Payment-In</span>
+    </button>
+  </div>
+
+  <slot name="header-right" />
+</header>
+
+<!-- Mobile Header -->
+<header class="md:hidden flex items-center justify-between h-[44px] px-3 border-b border-hairline bg-surface sticky top-0 z-30">
+  <button id="mobile-menu-btn" type="button" aria-label="Open Menu" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink">
+    <i class="bi bi-list text-[19px]"></i>
+  </button>
+
+  <div class="flex items-center gap-1.5">
+    <slot name="header-right" />
+  </div>
+</header>

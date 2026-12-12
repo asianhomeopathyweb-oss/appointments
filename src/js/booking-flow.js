@@ -55,7 +55,7 @@ export async function startBookingFlow() {
   wireEvents();
   renderDateStrip();
 
-  $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
+  $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
 
   await refreshExisting();
 
@@ -222,19 +222,23 @@ function renderDateStrip() {
 
   strip.innerHTML = days.map((iso) => {
     const isSelected = iso === state.dateISO;
+    const isTodayDate = iso === todayISO();
     const d = isoToDate(iso);
     const dayName = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()];
     const dayNum = d.getDate();
+    const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
 
     const cls = isSelected
-      ? 'bg-ink text-white shadow-md'
-      : 'bg-white text-ink border border-hairline hover:border-accent/50 shadow-sm';
+      ? 'bg-blue-700 text-white border border-blue-700 shadow-2xs'
+      : isTodayDate
+        ? 'bg-blue-50 text-blue-900 border border-blue-300/90 font-semibold'
+        : 'bg-surface text-ink border border-hairline hover:bg-blue-50/75 hover:border-blue-300';
 
     return `
       <button type="button" data-day="${iso}"
-        class="flex-1 flex flex-col items-center justify-center min-w-[55px] h-[52px] rounded-xl transition-all ${cls}">
-        <span class="text-[9px] font-bold tracking-widest uppercase opacity-70">${dayName}</span>
-        <span class="text-[16px] font-bold tnum leading-none mt-0.5">${dayNum}</span>
+        class="flex-1 flex flex-col items-center justify-center min-w-[60px] md:min-w-[66px] h-[48px] md:h-[50px] rounded-lg px-2 transition-all cursor-pointer ${cls}">
+        <span class="text-[8.5px] font-bold tracking-wider uppercase opacity-80">${dayName}</span>
+        <span class="text-[13.5px] md:text-[14px] font-bold tnum leading-tight mt-0.5">${dayNum} <span class="text-[10px] font-semibold opacity-75">${monthShort}</span></span>
       </button>`;
   }).join('');
 
@@ -246,7 +250,7 @@ function renderDateStrip() {
       state.sameFamilyConfirmed = false;
       renderDateStrip();
 
-      $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
+      $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
       await refreshExisting();
       renderSlotGrid();
       renderSameFamilyGuard();
@@ -254,7 +258,7 @@ function renderDateStrip() {
     });
   });
 
-  const selectedEl = strip.querySelector('.bg-ink');
+  const selectedEl = strip.querySelector('.bg-blue-700');
   if (selectedEl) {
     selectedEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }
@@ -265,17 +269,17 @@ function renderSlotGrid() {
   if (!root) return;
 
   if (!state.schedule) {
-    root.innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">No schedule set up.</div>`;
+    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">No schedule set up.</div>`;
     return;
   }
   if (!isDayOpen(state.schedule, state.dateISO)) {
-    root.innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Clinic is closed.</div>`;
+    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Clinic is closed.</div>`;
     return;
   }
 
   state.slots = generateSlots(state.schedule);
   if (state.slots.length === 0) {
-    root.innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">No slots available.</div>`;
+    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">No slots available.</div>`;
     return;
   }
 
@@ -283,19 +287,21 @@ function renderSlotGrid() {
     const selected = s === state.slot;
     const count = state.existingBySlot[s] || 0;
 
-    const base = 'h-9 rounded-lg text-[12.5px] tnum border transition-all font-medium flex items-center justify-center';
+    const base = 'h-10 rounded-xl text-[12.5px] tnum border transition-all font-bold flex items-center justify-center px-3 cursor-pointer';
     const cls = selected
-      ? 'bg-ink text-white border-ink shadow-md scale-[1.02]'
+      ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
       : count > 0
-        ? 'bg-surface-press text-ink-mute border-transparent hover:border-accent'
-        : 'bg-white text-ink border-hairline hover:border-accent shadow-sm';
+        ? 'bg-rose-50 text-rose-900 border-rose-200 hover:border-rose-400'
+        : 'bg-blue-50/75 text-blue-950 border-blue-200 hover:bg-blue-100 hover:border-blue-500';
 
-    const badge = count > 0 ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] bg-red-100 text-red-600 font-bold">${count}</span>` : '';
+    const badge = count > 0
+      ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[9.5px] bg-rose-100 text-rose-700 border border-rose-200 font-bold">${count}</span>`
+      : '';
 
-    return `<button type="button" data-slot="${s}" class="${base} ${cls}">${fmtSlot(s)} ${badge}</button>`;
+    return `<button type="button" data-slot="${s}" class="${base} ${cls}">${fmtSlot(s)}${badge}</button>`;
   }).join('');
 
-  root.innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-1.5 md:gap-2">${html}</div>`;
+  root.innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">${html}</div>`;
 
   root.querySelectorAll('[data-slot]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -404,7 +410,7 @@ function wireEvents() {
         state.slotConflict = null;
         state.sameFamilyConfirmed = false;
         renderDateStrip();
-        $('#book-slots').innerHTML = `<div class="p-6 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
+        $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
         await refreshExisting();
         renderSlotGrid();
         renderSameFamilyGuard();
@@ -528,14 +534,14 @@ function updateToggles() {
   document.querySelectorAll('[data-type]').forEach((el) => {
     const active = el.getAttribute('data-type') === state.type;
     el.className = active
-      ? 'flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline bg-ink text-white shadow-md transition-all'
-      : 'flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-white text-ink transition-all';
+      ? 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer'
+      : 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer';
   });
   document.querySelectorAll('[data-mode]').forEach((el) => {
     const active = el.getAttribute('data-mode') === state.mode;
     el.className = active
-      ? 'flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline bg-ink text-white shadow-md transition-all'
-      : 'flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-white text-ink transition-all';
+      ? 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer'
+      : 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer';
   });
 }
 

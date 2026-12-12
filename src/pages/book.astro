@@ -2,130 +2,135 @@
 import AppLayout from "../layouts/AppLayout.astro";
 ---
 <AppLayout title="Book">
-  <div class="h-[calc(100vh-52px)] flex flex-col md:flex-row overflow-hidden bg-surface">
+  <div class="h-full flex flex-col md:flex-row overflow-hidden bg-surface-hover/50">
 
     <!-- LEFT PANEL -->
-    <div class="w-full md:w-[380px] shrink-0 bg-white border-b md:border-b-0 md:border-r border-hairline flex flex-col md:h-full overflow-y-auto">
-      
-      <div class="flex items-center justify-between p-3 md:p-6 md:border-b border-hairline">
-        <div class="text-[16px] md:text-[18px] font-bold text-ink tracking-tight">New Booking</div>
-        <button id="book-cancel" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute">
-          <i class="bi bi-x-lg text-[16px] md:text-[18px]"></i>
-        </button>
-      </div>
+    <div class="w-full md:w-[400px] shrink-0 bg-surface border-b md:border-b-0 md:border-r border-hairline flex flex-col md:h-full overflow-y-auto">
 
-      <div class="p-3 md:p-6 md:border-b border-hairline flex flex-col gap-2 md:gap-3">
-        
-        <div id="patient-search-wrap">
-          <label class="hidden md:block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-2">Patient</label>
-          <div class="flex gap-2 relative">
+      <div class="px-4 md:px-6 pt-3.5 md:pt-5 pb-4 border-b border-hairline flex flex-col gap-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold tracking-wider text-ink-mute uppercase">Patient</span>
+          <button id="book-cancel" type="button" aria-label="Close booking" class="w-7 h-7 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute hover:text-ink transition-colors cursor-pointer">
+            <i class="bi bi-x-lg text-[14px]"></i>
+          </button>
+        </div>
+
+        <div id="patient-search-wrap" class="relative">
+          <div class="flex gap-2">
             <input id="patient-search" type="text" autocomplete="off" placeholder="Search name or phone..."
-              class="flex-1 h-10 md:h-11 px-3 md:px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
-            <button id="patient-create" type="button" class="h-10 md:h-11 w-10 md:w-11 shrink-0 rounded-xl bg-surface-hover text-ink flex items-center justify-center hover:bg-hairline transition-colors border border-hairline" title="Create new patient">
-              <i class="bi bi-person-plus text-[16px]"></i>
+              class="flex-1 h-10 px-3.5 rounded-lg border border-blue-200/90 bg-surface text-[13.5px] text-ink focus:outline-none focus:border-blue-500 transition-colors" />
+            <button id="patient-create" type="button" class="h-10 w-10 shrink-0 rounded-lg bg-blue-50/80 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center transition-colors cursor-pointer" title="Create new patient">
+              <i class="bi bi-person-plus text-[15px]"></i>
             </button>
           </div>
-          
-          <div id="patient-results" class="mt-2 rounded-xl border border-hairline bg-white overflow-hidden max-h-[180px] overflow-y-auto empty:hidden absolute z-20 w-[calc(100%-24px)] md:w-[330px] shadow-sm"></div>
+
+          <div id="patient-results" class="mt-1.5 rounded-xl border border-hairline bg-surface overflow-hidden max-h-[180px] overflow-y-auto empty:hidden absolute z-20 left-0 right-0 shadow-panel"></div>
         </div>
 
         <div id="patient-selected-wrap" class="hidden">
-          <label class="hidden md:block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-2">Selected Patient</label>
-          <div class="flex items-center justify-between bg-surface-hover p-2 md:p-3 rounded-xl border border-hairline">
-            <div class="flex flex-col">
-              <span id="summary-patient" class="text-[14px] md:text-[15px] font-bold text-ink">—</span>
-              <span id="summary-phone" class="text-[11px] md:text-[12px] text-ink-mute">—</span>
-              <span id="patient-last-visit" class="text-[10px] md:text-[11px] font-medium text-accent mt-0.5" hidden></span>
+          <div class="flex items-center justify-between bg-blue-50/70 p-3 rounded-xl border border-blue-200/80">
+            <div class="flex flex-col min-w-0">
+              <span id="summary-patient" class="text-[14px] md:text-[15px] font-bold text-ink truncate">—</span>
+              <span id="summary-phone" class="text-[11.5px] text-ink-mute tnum">—</span>
+              <span id="patient-last-visit" class="text-[11px] font-semibold text-blue-700 mt-0.5" hidden></span>
             </div>
-            <button id="patient-clear" type="button" class="text-[11px] md:text-[12px] font-bold text-accent hover:underline px-2 py-1">Change</button>
+            <button id="patient-clear" type="button" class="text-[12px] font-semibold text-blue-700 hover:underline px-2.5 py-1 rounded-lg hover:bg-blue-100/70 shrink-0 cursor-pointer">Change</button>
           </div>
         </div>
 
-        <div class="flex gap-3 md:flex-col md:gap-4 mt-1 md:mt-2">
-          <div class="flex-1">
-            <label class="hidden md:block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5 md:mb-2">Type</label>
-            <div class="flex gap-1 md:gap-2">
-              <button type="button" data-type="followup" class="flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-ink text-white shadow-md transition-all">Follow-up</button>
-              <button type="button" data-type="new" class="flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-white text-ink transition-all">New</button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3.5">
+          <div>
+            <label class="block text-[10.5px] font-bold tracking-wider text-ink-mute uppercase mb-1.5">Type</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-type="followup" class="h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer">Follow-up</button>
+              <button type="button" data-type="new" class="h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer">New</button>
             </div>
           </div>
-          <div class="flex-1">
-            <label class="hidden md:block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5 md:mb-2">Mode</label>
-            <div class="flex gap-1 md:gap-2">
-              <button type="button" data-mode="visit" class="flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-ink text-white shadow-md transition-all">Visit</button>
-              <button type="button" data-mode="call" class="flex-1 h-8 md:h-9 rounded-lg text-[11px] md:text-[12.5px] font-medium border border-hairline hover:border-accent bg-white text-ink transition-all">Call</button>
+          <div>
+            <label class="block text-[10.5px] font-bold tracking-wider text-ink-mute uppercase mb-1.5">Mode</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-mode="visit" class="h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer">Visit</button>
+              <button type="button" data-mode="call" class="h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer">Call</button>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="hidden md:block mt-auto p-6 bg-surface-hover/30">
-        <div class="space-y-3 text-[13px] mb-4">
-          <div class="flex justify-between items-center"><span class="text-ink-mute">Date</span><span id="summary-date" class="text-ink font-semibold">—</span></div>
-          <div class="flex justify-between items-center"><span class="text-ink-mute">Time</span><span id="summary-slot" class="text-ink font-semibold">—</span></div>
+      <div class="hidden md:block mt-auto p-5 bg-surface-hover/50 border-t border-hairline">
+        <div class="space-y-2.5 text-[13px] mb-4">
+          <div class="flex justify-between items-center"><span class="text-ink-mute">Date</span><span id="summary-date" class="text-ink font-semibold tnum">—</span></div>
+          <div class="flex justify-between items-center"><span class="text-ink-mute">Time</span><span id="summary-slot" class="text-ink font-semibold tnum">—</span></div>
         </div>
-        <div id="same-family-wrap" class="hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-900">
-          <p id="same-family-text" class="mb-2 leading-snug"></p>
+        <div id="same-family-wrap" class="hidden mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-900">
+          <p id="same-family-text" class="mb-1.5 leading-snug"></p>
           <label class="flex items-center gap-2 font-semibold cursor-pointer select-none">
-            <input id="same-family-checkbox" type="checkbox" class="w-4 h-4 rounded border-amber-400 text-accent focus:ring-accent/30" />
+            <input id="same-family-checkbox" type="checkbox" class="w-4 h-4 rounded border-amber-400 text-blue-700 focus:ring-blue-600/30" />
             <span>Same-family booking</span>
           </label>
         </div>
         <button id="book-save-desktop" type="button" disabled
-          class="w-full h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[14px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+          class="w-full h-12 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[14px] font-bold tracking-wide transition-all disabled:bg-surface disabled:text-ink-mute disabled:border disabled:border-blue-200 disabled:cursor-not-allowed shadow-sm cursor-pointer">
           Book Appointment
         </button>
       </div>
     </div>
 
     <!-- RIGHT PANEL -->
-    <div class="flex-1 flex flex-col md:h-full bg-surface overflow-hidden">
-      
-      <div class="p-3 md:p-6 bg-white border-b border-hairline shrink-0">
-        <div class="flex items-center gap-1 md:gap-2 w-full max-w-[800px] mx-auto">
-          <button id="day-prev" class="w-8 h-8 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent text-ink-mute transition-all">
-            <i class="bi bi-chevron-left text-[14px]"></i>
+    <div class="flex-1 flex flex-col md:h-full bg-surface-hover/40 overflow-hidden">
+
+      <div class="px-3 md:px-5 py-2.5 bg-surface border-b border-hairline shrink-0">
+        <div class="flex items-center gap-1.5 md:gap-2 w-full max-w-[1140px] mx-auto">
+          <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-8.5 md:h-8.5 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+            <i class="bi bi-chevron-left text-[13px]"></i>
           </button>
-          
-          <div id="booking-date-strip" class="flex-1 flex gap-1 md:gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 scroll-smooth">
+
+          <div id="booking-date-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface-hover border border-blue-200/70 p-1 rounded-xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth">
             <!-- JS -->
           </div>
 
-          <!-- Date Picker Button -->
-          <div class="relative w-8 h-8 shrink-0 ml-1">
-            <button id="booking-date-picker-btn" class="absolute inset-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent hover:text-accent text-ink-mute transition-all pointer-events-none">
-              <i class="bi bi-calendar-event text-[14px]"></i>
-            </button>
-            <input type="date" id="booking-date-picker-input" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" tabindex="-1" />
-          </div>
-
-          <button id="day-next" class="w-8 h-8 shrink-0 grid place-items-center rounded-full bg-white border border-hairline shadow-sm hover:border-accent text-ink-mute transition-all ml-1">
-            <i class="bi bi-chevron-right text-[14px]"></i>
+          <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-8.5 md:h-8.5 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+            <i class="bi bi-chevron-right text-[13px]"></i>
           </button>
+
+          <!-- Date Picker Button -->
+          <div class="relative w-8 h-8 md:w-8.5 md:h-8.5 shrink-0">
+            <button id="booking-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
+              class="pointer-events-none w-full h-full grid place-items-center rounded-lg bg-blue-50 border border-blue-200 shadow-2xs text-blue-700 transition-colors">
+              <i class="bi bi-calendar-event text-[13.5px]"></i>
+            </button>
+            <input type="date" id="booking-date-picker-input" aria-label="Pick a date"
+              onclick="try { this.showPicker && this.showPicker(); } catch {}"
+              class="peer absolute inset-0 z-10 opacity-0 cursor-pointer w-full h-full [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" />
+          </div>
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-3 md:p-8">
-        <div class="max-w-[800px] mx-auto">
-          <div class="flex items-center justify-between mb-2 md:mb-4">
-            <div class="text-[13px] md:text-[14px] font-bold text-ink tracking-tight">Available Slots</div>
-            <div id="book-warn" hidden class="text-[11px] md:text-[11.5px] font-bold text-orange-600 bg-orange-50 px-2 md:px-3 py-1 rounded-full border border-orange-200">
+      <div class="flex-1 overflow-y-auto px-3 md:px-5 py-2 md:py-2.5">
+        <div class="w-full max-w-[1140px] mx-auto bg-surface rounded-xl border border-hairline shadow-2xs p-3 md:p-3.5">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] md:text-[13.5px] font-bold text-ink tracking-tight">Available Slots</span>
+              <span class="hidden sm:inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-blue-800 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span> Open to book
+              </span>
+            </div>
+            <div id="book-warn" hidden class="text-[10.5px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
               Slot has existing bookings
             </div>
           </div>
-          <div id="book-slots" class="min-h-[200px]">
+          <div id="book-slots">
              <!-- JS -->
           </div>
         </div>
       </div>
 
-      <div class="md:hidden p-3 bg-white border-t border-hairline shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-30">
+      <div class="md:hidden p-3 bg-surface border-t border-hairline shrink-0 z-30">
         <div class="flex items-center justify-between mb-2 px-1">
-          <div class="text-[11px] text-ink-mute truncate max-w-[50%]"><span class="font-bold text-ink">Patient:</span> <span id="mobile-summary-patient">—</span></div>
-          <div class="text-[11px] text-ink-mute"><span class="font-bold text-ink">Time:</span> <span id="mobile-summary-slot">—</span></div>
+          <div class="text-[11px] text-ink-mute truncate max-w-[55%]"><span class="font-bold text-ink">Patient:</span> <span id="mobile-summary-patient">—</span></div>
+          <div class="text-[11px] text-ink-mute tnum"><span class="font-bold text-ink">Time:</span> <span id="mobile-summary-slot">—</span></div>
         </div>
         <button id="book-save" type="button" disabled
-          class="w-full h-10 rounded-xl bg-accent hover:bg-accent-hover text-white text-[14px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+          class="w-full h-11 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[14px] font-bold transition-all disabled:bg-surface disabled:text-ink-mute disabled:border disabled:border-blue-200 disabled:cursor-not-allowed shadow-sm cursor-pointer">
           Book Appointment
         </button>
       </div>
@@ -135,41 +140,41 @@ import AppLayout from "../layouts/AppLayout.astro";
   </div>
 
   <!-- Add New Patient Modal -->
-  <div id="np-backdrop" class="hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity"></div>
-  
-  <div id="np-modal" class="hidden fixed z-50 bg-white shadow-xl border border-hairline overflow-hidden flex-col
-           bottom-0 left-0 right-0 rounded-t-3xl w-full max-h-[90vh]
-           md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:w-[min(94vw,460px)]">
-    
-    <div class="px-5 py-4 border-b border-hairline bg-surface-hover/30 flex items-center justify-between shrink-0">
-      <div class="text-[16px] font-bold text-ink">Add New Patient</div>
+  <div id="np-backdrop" class="hidden fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs transition-opacity"></div>
+
+  <div id="np-modal" class="hidden fixed z-50 bg-surface shadow-panel border border-hairline overflow-hidden flex-col
+           bottom-0 left-0 right-0 rounded-t-2xl w-full max-h-[90vh]
+           md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:w-[min(94vw,460px)]">
+
+    <div class="px-4 py-3.5 border-b border-hairline bg-surface-hover flex items-center justify-between shrink-0">
+      <div class="text-[15px] font-bold text-ink">Add New Patient</div>
       <button id="np-close" type="button" aria-label="Close"
-        class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute">
-        <i class="bi bi-x-lg text-[16px]"></i>
+        class="w-7 h-7 grid place-items-center rounded-lg hover:bg-surface-press text-ink-mute hover:text-ink cursor-pointer">
+        <i class="bi bi-x-lg text-[14px]"></i>
       </button>
     </div>
-    
-    <div class="p-5 space-y-4 overflow-y-auto flex-1">
-      
+
+    <div class="p-4 space-y-3 overflow-y-auto flex-1">
+
       <div>
-        <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Full Name <span class="text-red-500">*</span></label>
+        <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Full Name <span class="text-rose-600">*</span></label>
         <input id="np-name" type="text" required autocomplete="off" placeholder="e.g. Ramamurthy T"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          class="w-full h-10 px-3.5 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus:outline-none focus:border-blue-500 transition-colors" />
       </div>
 
       <div>
-        <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Phone Number <span class="text-red-500">*</span></label>
+        <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Phone Number <span class="text-rose-600">*</span></label>
         <input id="np-phone" type="tel" required inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          class="w-full h-10 px-3.5 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus:outline-none focus:border-blue-500 transition-colors" />
       </div>
 
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Age</label>
-          <div class="flex gap-1">
+          <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Age</label>
+          <div class="flex gap-1.5">
             <input id="np-age" type="number" min="0" placeholder="0"
-              class="w-full h-11 px-3 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
-            <select id="np-age-unit" class="w-[70px] h-11 px-1 rounded-xl border border-hairline bg-surface text-[12px] focus:outline-none focus:border-accent transition-all">
+              class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus:outline-none focus:border-blue-500 transition-colors" />
+            <select id="np-age-unit" class="w-[72px] h-10 px-1.5 rounded-lg border border-hairline bg-surface text-[12px] focus:outline-none focus:border-blue-500 transition-colors">
               <option value="years">Yrs</option>
               <option value="months">Mos</option>
               <option value="days">Days</option>
@@ -177,9 +182,9 @@ import AppLayout from "../layouts/AppLayout.astro";
           </div>
         </div>
         <div>
-          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Sex</label>
+          <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Sex</label>
           <select id="np-sex"
-            class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all">
+            class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface text-[13.5px] focus:outline-none focus:border-blue-500 transition-colors">
             <option value="Male">Male</option>
             <option value="Female">Female</option>
             <option value="Other">Other</option>
@@ -188,15 +193,15 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
 
       <div>
-        <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Address</label>
+        <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Address</label>
         <input id="np-address" type="text" autocomplete="off" placeholder="Dharwad"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          class="w-full h-10 px-3.5 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus:outline-none focus:border-blue-500 transition-colors" />
       </div>
 
       <div>
-        <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Referral</label>
+        <label class="block text-[11px] font-bold tracking-wider text-ink-mute uppercase mb-1">Referral</label>
         <select id="np-referral"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all">
+          class="w-full h-10 px-3.5 rounded-lg border border-hairline bg-surface text-[13.5px] focus:outline-none focus:border-blue-500 transition-colors">
           <option value="">— Select —</option>
           <option value="Google">Google</option>
           <option value="Website">Website</option>
@@ -205,25 +210,25 @@ import AppLayout from "../layouts/AppLayout.astro";
         </select>
 
         <!-- Referring Patient Picker (shown when Referral is selected) -->
-        <div id="np-referrer-wrap" class="hidden mt-3 p-3 rounded-xl border border-hairline bg-surface-hover/40 space-y-2">
-          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Patient)</label>
+        <div id="np-referrer-wrap" class="hidden mt-2.5 p-3 rounded-lg border border-hairline bg-surface-hover/50 space-y-2">
+          <label class="block text-[10.5px] font-bold tracking-wider text-ink-mute uppercase">Referred By (Patient)</label>
           <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
-            class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
-          <div id="np-referrer-results" class="rounded-xl border border-hairline bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
-          <div id="np-referrer-selected" class="hidden flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-hairline text-[12.5px]">
+            class="w-full h-9 px-3 rounded-lg border border-hairline bg-surface text-[13px] focus:outline-none focus:border-blue-500 transition-colors" />
+          <div id="np-referrer-results" class="rounded-lg border border-hairline bg-surface overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
+          <div id="np-referrer-selected" class="hidden flex items-center justify-between bg-surface px-3 py-2 rounded-lg border border-hairline text-[12.5px]">
             <span id="np-referrer-label" class="font-semibold text-ink truncate">—</span>
-            <button id="np-referrer-clear" type="button" class="text-[11px] font-bold text-accent hover:underline ml-2 shrink-0">Clear</button>
+            <button id="np-referrer-clear" type="button" class="text-[11px] font-bold text-blue-700 hover:underline ml-2 shrink-0">Clear</button>
           </div>
         </div>
       </div>
 
     </div>
-    
-    <div class="px-5 py-4 border-t border-hairline bg-surface-hover/30 flex gap-3 shrink-0 pb-[env(safe-area-inset-bottom,20px)]">
+
+    <div class="px-4 py-3 border-t border-hairline bg-surface-hover flex gap-2.5 shrink-0 pb-[env(safe-area-inset-bottom,16px)]">
       <button id="np-cancel" type="button"
-        class="flex-1 h-11 rounded-xl bg-white hover:bg-surface-hover text-ink border border-hairline text-[13px] font-semibold transition-colors">Cancel</button>
+        class="flex-1 h-10 rounded-lg bg-surface hover:bg-surface-press text-ink border border-hairline text-[13px] font-semibold transition-colors cursor-pointer">Cancel</button>
       <button id="np-save" type="button" disabled
-        class="flex-1 h-11 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">Create Patient</button>
+        class="flex-1 h-10 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-bold transition-colors disabled:bg-surface disabled:text-ink-mute disabled:border disabled:border-blue-200 disabled:cursor-not-allowed shadow-2xs cursor-pointer">Create Patient</button>
     </div>
   </div>
 

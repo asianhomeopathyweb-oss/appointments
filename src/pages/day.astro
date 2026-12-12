@@ -2,100 +2,92 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Day">
-  <div class="w-full max-w-[1600px] mx-auto px-3 md:px-8 py-2.5 md:py-4 flex flex-col h-[calc(100vh-52px)] bg-slate-200/75 overflow-hidden">
+  <div class="w-full max-w-[1600px] mx-auto px-3 md:px-5 py-2.5 md:py-3 flex flex-col h-full bg-surface-hover/55 overflow-hidden">
 
-    <!-- Compact Header (Shared Mobile & Desktop) -->
-    <div class="flex flex-col gap-2.5 mb-3 md:mb-4 shrink-0">
-      <!-- Date Strip -->
-      <div class="flex items-center gap-1.5 md:gap-2 w-full">
-        <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-full bg-white border border-slate-300/80 shadow-sm hover:border-teal-600 hover:bg-teal-50 hover:text-teal-800 text-slate-600 transition-all">
-          <i class="bi bi-chevron-left text-[13px] md:text-[15px]"></i>
+    <!-- Date Strip Bar -->
+    <div class="flex items-center gap-1.5 md:gap-2.5 mb-2.5 md:mb-3 shrink-0 w-full">
+      <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+        <i class="bi bi-chevron-left text-[13px] md:text-[14px]"></i>
+      </button>
+
+      <div id="day-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface border border-blue-200/70 p-1.5 rounded-xl shadow-2xs overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
+
+      <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+        <i class="bi bi-chevron-right text-[13px] md:text-[14px]"></i>
+      </button>
+
+      <button id="day-today" type="button" class="h-8 md:h-9 shrink-0 text-[11.5px] font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 rounded-lg shadow-2xs transition-colors whitespace-nowrap hidden cursor-pointer">
+        Today
+      </button>
+
+      <!-- Date Picker Button -->
+      <div class="relative w-8 h-8 md:w-9 md:h-9 shrink-0">
+        <button id="desktop-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
+          class="pointer-events-none w-full h-full grid place-items-center rounded-lg bg-blue-50 border border-blue-200 shadow-2xs text-blue-700 transition-colors">
+          <i class="bi bi-calendar-event text-[13.5px] md:text-[14.5px]"></i>
         </button>
-
-        <div id="day-strip" class="flex-1 flex gap-1 md:gap-1.5 bg-white border border-slate-300/80 p-1 rounded-xl md:rounded-2xl shadow-sm overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
-
-        <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-full bg-white border border-slate-300/80 shadow-sm hover:border-teal-600 hover:bg-teal-50 hover:text-teal-800 text-slate-600 transition-all">
-          <i class="bi bi-chevron-right text-[13px] md:text-[15px]"></i>
-        </button>
-
-        <!-- Date Picker Button -->
-        <div class="relative w-8 h-8 md:w-9 md:h-9 shrink-0 ml-0.5">
-          <button id="desktop-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
-            class="pointer-events-none w-full h-full grid place-items-center rounded-full bg-indigo-50 border border-indigo-200 shadow-sm text-indigo-700 transition-all">
-            <i class="bi bi-calendar-event text-[13px] md:text-[15px]"></i>
-          </button>
-          <input type="date" id="desktop-date-picker-input" aria-label="Pick a date"
-            onclick="try { this.showPicker && this.showPicker(); } catch {}"
-            class="peer absolute inset-0 z-10 opacity-0 cursor-pointer w-full h-full [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" />
-        </div>
-
-        <!-- Quick Add Call Button -->
-        <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-3 md:px-4 rounded-full bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition-all flex items-center justify-center gap-1.5 ml-0.5">
-          <i class="bi bi-telephone-plus text-[13px] md:text-[15px]"></i>
-          <span class="hidden md:inline text-[12px] md:text-[13px] font-bold">Call</span>
-        </button>
+        <input type="date" id="desktop-date-picker-input" aria-label="Pick a date"
+          onclick="try { this.showPicker && this.showPicker(); } catch {}"
+          class="peer absolute inset-0 z-10 opacity-0 cursor-pointer w-full h-full [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" />
       </div>
 
-      <!-- Date Title -->
-      <div class="flex items-center justify-between px-1">
-        <div class="flex items-center gap-2.5">
-          <div class="text-[17px] md:text-[21px] font-bold text-slate-900 tracking-tight" id="day-date">—</div>
-          <div class="text-[11px] md:text-[12px] font-bold text-teal-900 px-3 py-0.5 bg-teal-100 border border-teal-300/80 rounded-full shadow-2xs" id="day-sub">—</div>
-        </div>
-        <button id="day-today" type="button" class="text-[12px] md:text-[13px] font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-3.5 py-1 rounded-full shadow-xs transition-colors hidden">Go to Today</button>
-      </div>
+      <!-- Quick Add Call Button -->
+      <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+        <i class="bi bi-telephone-plus text-[13px] md:text-[14px]"></i>
+        <span class="hidden sm:inline text-[12px] font-semibold">Call</span>
+      </button>
     </div>
 
     <!-- Main Workspace -->
-    <div class="flex flex-col md:flex-row gap-3 md:gap-5 flex-1 min-h-0">
+    <div class="flex flex-col md:flex-row gap-3 md:gap-4 flex-1 min-h-0">
 
       <!-- LEFT: Schedule Table + Mobile Compact Calls -->
-      <div class="flex-1 bg-white rounded-2xl shadow-sm border border-slate-300/80 overflow-hidden flex flex-col min-h-0">
-        <div class="overflow-y-auto flex-1 bg-white">
+      <div class="flex-1 bg-surface rounded-xl border border-hairline shadow-2xs overflow-hidden flex flex-col min-h-0">
+        <div class="overflow-y-auto flex-1 bg-surface">
 
           <table class="hidden md:table w-full text-left border-collapse">
-            <thead class="sticky top-0 bg-slate-800 z-10 border-b border-slate-700">
-              <tr class="bg-slate-800">
-                <th class="px-4 md:px-5 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-slate-200 uppercase w-[150px]">Time</th>
-                <th class="px-2 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-slate-200 uppercase w-[110px]">Type</th>
-                <th class="px-4 md:px-5 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-slate-200 uppercase">Patient</th>
-                <th class="px-4 md:px-5 py-2.5 md:py-3 text-[10px] md:text-[11px] font-bold tracking-widest text-slate-200 uppercase text-right w-[230px]">Actions</th>
+            <thead class="sticky top-0 bg-blue-100 border-b border-blue-200 z-10">
+              <tr>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[140px]">Time</th>
+                <th class="px-3 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[108px]">Type</th>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Patient</th>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase text-right w-[215px]">Actions</th>
               </tr>
             </thead>
-            <tbody id="day-grid" class="divide-y divide-slate-100"></tbody>
+            <tbody id="day-grid" class="divide-y divide-hairline"></tbody>
           </table>
 
           <div class="md:hidden flex flex-col w-full">
-            <div class="sticky top-0 bg-slate-800 z-10 border-b border-slate-700 flex items-center px-4 py-2 gap-3">
-              <div class="w-[60px] shrink-0 text-[10px] font-bold tracking-widest text-slate-200 uppercase">Time</div>
-              <div class="flex-1 text-[10px] font-bold tracking-widest text-slate-200 uppercase">Patient</div>
-              <div class="shrink-0 text-right text-[10px] font-bold tracking-widest text-slate-200 uppercase">Type</div>
+            <div class="sticky top-0 bg-blue-100 border-b border-blue-200 z-10 flex items-center px-3.5 py-2 gap-2.5">
+              <div class="w-[58px] shrink-0 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Time</div>
+              <div class="flex-1 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Patient</div>
+              <div class="shrink-0 text-right text-[10px] font-bold tracking-wider text-blue-950 uppercase">Type</div>
             </div>
-            <div id="day-mobile-list" class="divide-y divide-slate-100"></div>
+            <div id="day-mobile-list" class="divide-y divide-hairline"></div>
           </div>
 
         </div>
 
         <!-- Mobile-only Pending Calls (Compact Full-Width Vertical List) -->
-        <div class="md:hidden border-t border-amber-300 bg-amber-50/70 shrink-0 w-full">
-          <div class="px-3.5 py-1.5 bg-amber-200/80 border-b border-amber-300/80 flex items-center justify-between">
-            <span class="text-[9.5px] font-bold uppercase tracking-widest text-amber-950 flex items-center gap-1.5">
+        <div class="md:hidden border-t border-amber-200 bg-amber-50/60 shrink-0 w-full">
+          <div class="px-3.5 py-1.5 bg-amber-100/80 border-b border-amber-200/80 flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
               <i class="bi bi-telephone-inbound-fill text-amber-700"></i> Pending Calls
             </span>
           </div>
-          <div id="day-mobile-calls" class="w-full max-h-[116px] overflow-y-auto divide-y divide-amber-200/60 bg-white"></div>
+          <div id="day-mobile-calls" class="w-full max-h-[116px] overflow-y-auto divide-y divide-hairline bg-surface"></div>
         </div>
       </div>
 
       <!-- RIGHT: Calls Panel (Desktop Only) -->
-      <div class="hidden md:flex w-[320px] shrink-0 flex-col bg-amber-50/50 rounded-2xl shadow-sm border border-amber-300/90 overflow-hidden">
-        <div class="border-b border-amber-300/80 bg-amber-200/75 shrink-0 flex items-center justify-between px-4 py-2.5">
-          <div class="text-[11px] font-bold tracking-widest text-amber-950 uppercase flex items-center gap-1.5">
+      <div class="hidden md:flex w-[280px] lg:w-[300px] shrink-0 flex-col bg-surface rounded-xl border border-amber-200 shadow-2xs overflow-hidden">
+        <div class="border-b border-amber-200 bg-amber-100/75 shrink-0 flex items-center justify-between px-3.5 py-2.5">
+          <div class="text-[10px] font-bold tracking-wider text-amber-950 uppercase flex items-center gap-1.5">
             <i class="bi bi-telephone-inbound-fill text-amber-700"></i> Pending Calls
           </div>
-          <div id="calls-panel-count" class="text-[11px] font-bold text-white bg-amber-600 px-2 py-0.5 rounded-full hidden">0</div>
+          <div id="calls-panel-count" class="text-[10.5px] font-bold text-white bg-amber-600 px-2 py-0.5 rounded-full tnum hidden">0</div>
         </div>
-        <div id="day-calls-list" class="flex-1 overflow-y-auto divide-y divide-amber-100 bg-white">
+        <div id="day-calls-list" class="flex-1 overflow-y-auto divide-y divide-hairline bg-surface">
           <!-- Filled by JS -->
         </div>
       </div>
@@ -109,67 +101,67 @@ import AppLayout from '../layouts/AppLayout.astro';
   <!-- ========================================== -->
 
   <!-- 1. Quick Add Call Modal -->
-  <div id="qc-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs"></div>
-  <div id="qc-modal" class="hidden fixed z-50 bg-white shadow-2xl border border-slate-200 overflow-hidden flex-col
-           bottom-0 left-0 right-0 rounded-t-3xl w-full max-h-[90vh]
+  <div id="qc-backdrop" class="hidden fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs"></div>
+  <div id="qc-modal" class="hidden fixed z-50 bg-surface shadow-panel border border-hairline overflow-hidden flex-col
+           bottom-0 left-0 right-0 rounded-t-2xl w-full max-h-[90vh]
            md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2
-           md:w-[440px] md:rounded-2xl md:max-h-[85vh] md:overflow-y-auto">
-    <div class="px-5 py-4 border-b border-teal-200 bg-teal-600 text-white shrink-0 flex items-center justify-between">
-      <div class="text-[16px] font-bold flex items-center gap-2">
-        <i class="bi bi-telephone-plus-fill"></i> Add Call
+           md:w-[440px] md:rounded-xl md:max-h-[85vh] md:overflow-y-auto">
+    <div class="px-4 py-3 border-b border-hairline bg-surface-hover flex items-center justify-between shrink-0">
+      <div class="text-[14px] font-bold text-ink flex items-center gap-2">
+        <i class="bi bi-telephone-plus-fill text-blue-600"></i> Add Call
       </div>
-      <button id="qc-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-teal-700 text-white/90 shrink-0">
-        <i class="bi bi-x-lg text-[16px]"></i>
+      <button id="qc-close" type="button" class="w-7 h-7 grid place-items-center rounded-lg hover:bg-surface-press text-ink-mute hover:text-ink shrink-0">
+        <i class="bi bi-x-lg text-[14px]"></i>
       </button>
     </div>
-    <div class="p-5">
-      <div class="mb-3">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">Patient</label>
-        <input id="qc-name" type="text" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" placeholder="Search patient..." />
-        <div id="qc-results" class="mt-1 rounded-xl border border-slate-200 bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden z-10 absolute w-[calc(100%-40px)] shadow-lg"></div>
+    <div class="p-4">
+      <div class="mb-3 relative">
+        <label class="block text-[12px] font-semibold text-ink mb-1">Patient</label>
+        <input id="qc-name" type="text" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring" placeholder="Search patient..." />
+        <div id="qc-results" class="mt-1 rounded-lg border border-hairline bg-surface overflow-hidden max-h-[150px] overflow-y-auto empty:hidden z-10 absolute left-0 right-0 shadow-panel"></div>
       </div>
       <div class="mb-3">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">Phone Number</label>
-        <input id="qc-phone" type="tel" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" placeholder="Phone number" />
+        <label class="block text-[12px] font-semibold text-ink mb-1">Phone Number</label>
+        <input id="qc-phone" type="tel" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring" placeholder="Phone number" />
       </div>
       <div class="mb-4">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">Reason</label>
-        <input id="qc-reason" type="text" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" placeholder="e.g. Wants home visit" />
+        <label class="block text-[12px] font-semibold text-ink mb-1">Reason</label>
+        <input id="qc-reason" type="text" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring" placeholder="e.g. Wants home visit" />
       </div>
-      <button id="qc-save" type="button" class="w-full h-11 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[13px] font-bold shadow-sm transition-colors">Save Call</button>
+      <button id="qc-save" type="button" class="w-full h-10 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold transition-colors">Save Call</button>
     </div>
   </div>
 
   <!-- 2. Call Action Modal (For Right Panel) -->
-  <div id="ca-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs"></div>
-  <div id="ca-modal" class="hidden fixed z-50 bg-white shadow-2xl border border-slate-200 overflow-hidden flex-col
-           bottom-0 left-0 right-0 rounded-t-3xl w-full max-h-[90vh]
+  <div id="ca-backdrop" class="hidden fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs"></div>
+  <div id="ca-modal" class="hidden fixed z-50 bg-surface shadow-panel border border-hairline overflow-hidden flex-col
+           bottom-0 left-0 right-0 rounded-t-2xl w-full max-h-[90vh]
            md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2
-           md:w-[440px] md:rounded-2xl md:max-h-[85vh] md:overflow-y-auto">
+           md:w-[440px] md:rounded-xl md:max-h-[85vh] md:overflow-y-auto">
 
-    <div class="px-5 py-4 border-b border-amber-300 bg-amber-100/80 shrink-0">
+    <div class="px-4 py-3.5 border-b border-amber-200 bg-amber-50/70 shrink-0">
       <div class="flex items-start justify-between gap-3">
         <div class="flex-1 min-w-0">
-          <button id="ca-name" class="text-[16px] font-bold text-slate-900 hover:underline text-left truncate w-full">Patient Name</button>
-          <div id="ca-reason" class="text-[12px] text-slate-700 mt-0.5">Reason</div>
+          <button id="ca-name" class="text-[15px] font-bold text-ink hover:underline text-left truncate w-full">Patient Name</button>
+          <div id="ca-reason" class="text-[12px] text-ink-mute mt-0.5">Reason</div>
           <div class="flex gap-1 mt-1.5">
-            <span id="ca-type" class="px-2 py-0.5 rounded bg-sky-600 text-white text-[9px] font-bold uppercase">Type</span>
+            <span id="ca-type" class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-semibold uppercase">Type</span>
           </div>
         </div>
-        <button id="ca-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-amber-200/70 text-slate-700 shrink-0">
-          <i class="bi bi-x-lg text-[16px]"></i>
+        <button id="ca-close" type="button" class="w-7 h-7 grid place-items-center rounded-lg hover:bg-amber-100 text-ink-mute hover:text-ink shrink-0">
+          <i class="bi bi-x-lg text-[14px]"></i>
         </button>
       </div>
     </div>
 
-    <div id="ca-panel-actions" class="p-5 flex flex-col gap-3">
-      <button id="ca-btn-complete" type="button" class="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+    <div id="ca-panel-actions" class="p-4 flex flex-col gap-2.5">
+      <button id="ca-btn-complete" type="button" class="w-full h-10 rounded-lg bg-accent hover:bg-accent-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-check-circle-fill"></i> Mark Complete
       </button>
-      <button id="ca-btn-convert" type="button" class="w-full h-12 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
-        <i class="bi bi-calendar-plus"></i> Convert to Appointment
+      <button id="ca-btn-convert" type="button" class="w-full h-10 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
+        <i class="bi bi-calendar-plus text-blue-600"></i> Convert to Appointment
       </button>
-      <button id="ca-btn-cancel" type="button" class="w-full h-12 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[14px] font-bold flex items-center justify-center gap-2 transition-colors">
+      <button id="ca-btn-cancel" type="button" class="w-full h-10 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-x-circle"></i> Cancel
       </button>
     </div>
@@ -177,104 +169,104 @@ import AppLayout from '../layouts/AppLayout.astro';
   </div>
 
   <!-- 3. Billing Prompt Modal (Shows after Mark Complete) -->
-  <div id="bp-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs"></div>
-  <div id="bp-modal" class="hidden fixed z-50 bg-white shadow-2xl border border-slate-200 overflow-hidden flex-col
-           bottom-0 left-0 right-0 rounded-t-3xl w-full max-h-[90vh]
+  <div id="bp-backdrop" class="hidden fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs"></div>
+  <div id="bp-modal" class="hidden fixed z-50 bg-surface shadow-panel border border-hairline overflow-hidden flex-col
+           bottom-0 left-0 right-0 rounded-t-2xl w-full max-h-[90vh]
            md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2
-           md:w-[440px] md:rounded-2xl md:max-h-[85vh] md:overflow-y-auto">
+           md:w-[440px] md:rounded-xl md:max-h-[85vh] md:overflow-y-auto">
 
-    <div class="px-5 py-4 border-b border-emerald-700 bg-emerald-600 text-white shrink-0">
-      <div class="text-[16px] font-bold flex items-center gap-2">
-        <i class="bi bi-check-circle-fill"></i> Patient Completed
+    <div class="px-4 py-3.5 border-b border-hairline bg-accent-soft shrink-0">
+      <div class="text-[15px] font-bold text-ink flex items-center gap-2">
+        <i class="bi bi-check-circle-fill text-accent"></i> Patient Completed
       </div>
-      <div class="text-[12px] text-emerald-100 mt-0.5">Do you want to generate an invoice for this visit?</div>
+      <div class="text-[12px] text-ink-mute mt-0.5">Do you want to generate an invoice for this visit?</div>
     </div>
 
-    <div class="p-5 flex flex-col gap-3">
-      <button id="bp-btn-bill" type="button" class="w-full h-12 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+    <div class="p-4 flex flex-col gap-2.5">
+      <button id="bp-btn-bill" type="button" class="w-full h-10 rounded-lg bg-accent hover:bg-accent-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-receipt"></i> Generate Bill
       </button>
-      <button id="bp-btn-nobill" type="button" class="w-full h-12 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[14px] font-bold flex items-center justify-center gap-2 transition-colors">
-        <i class="bi bi-slash-circle"></i> No Bill Needed
+      <button id="bp-btn-nobill" type="button" class="w-full h-10 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
+        <i class="bi bi-slash-circle text-ink-mute"></i> No Bill Needed
       </button>
-      <button id="bp-btn-close" type="button" class="w-full h-11 rounded-xl bg-white hover:bg-slate-50 text-slate-600 text-[13px] font-semibold transition-colors">
+      <button id="bp-btn-close" type="button" class="w-full h-9 rounded-lg hover:bg-surface-hover text-ink-mute text-[12.5px] font-medium transition-colors">
         Close (Leave as Unpaid)
       </button>
     </div>
   </div>
 
   <!-- 4. Existing Appointment Action Modal -->
-  <div id="ra-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs"></div>
-  <div id="ra-modal" class="hidden fixed z-50 bg-white shadow-2xl border border-slate-200 overflow-hidden flex-col
-           bottom-0 left-0 right-0 rounded-t-3xl w-full max-h-[90vh]
+  <div id="ra-backdrop" class="hidden fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs"></div>
+  <div id="ra-modal" class="hidden fixed z-50 bg-surface shadow-panel border border-hairline overflow-hidden flex-col
+           bottom-0 left-0 right-0 rounded-t-2xl w-full max-h-[90vh]
            md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2
-           md:w-[440px] md:rounded-2xl md:max-h-[85vh] md:overflow-y-auto">
+           md:w-[440px] md:rounded-xl md:max-h-[85vh] md:overflow-y-auto">
 
-    <div class="px-5 py-4 border-b border-slate-700 bg-slate-800 text-white shrink-0">
+    <div class="px-4 py-3.5 border-b border-hairline bg-surface-hover shrink-0">
       <div class="flex items-start justify-between gap-3">
         <div class="flex-1 min-w-0">
-          <button id="ra-name" class="text-[16px] font-bold text-white hover:underline text-left truncate w-full">Patient Name</button>
-          <div id="ra-time" class="text-[12px] text-slate-300 mt-0.5">9:30 AM - 9:45 AM</div>
-          <div class="flex gap-1 mt-1.5">
-            <span id="ra-type" class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold uppercase">Type</span>
-            <span id="ra-mode" class="px-2 py-0.5 rounded bg-pink-600 text-white text-[9px] font-bold uppercase">Mode</span>
+          <button id="ra-name" class="text-[15px] font-bold text-ink hover:underline text-left truncate w-full">Patient Name</button>
+          <div id="ra-time" class="text-[12px] text-ink-mute mt-0.5">9:30 AM - 9:45 AM</div>
+          <div class="flex gap-1.5 mt-1.5">
+            <span id="ra-type" class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-semibold uppercase">Type</span>
+            <span id="ra-mode" class="px-2 py-0.5 rounded bg-surface border border-hairline text-ink-mute text-[10px] font-semibold uppercase">Mode</span>
           </div>
         </div>
-        <button id="ra-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-700 text-slate-300 shrink-0">
-          <i class="bi bi-x-lg text-[16px]"></i>
+        <button id="ra-close" type="button" class="w-7 h-7 grid place-items-center rounded-lg hover:bg-surface-press text-ink-mute hover:text-ink shrink-0">
+          <i class="bi bi-x-lg text-[14px]"></i>
         </button>
       </div>
     </div>
 
-    <div id="ra-panel-actions" class="p-5 flex flex-col gap-2.5">
-      <button id="ra-btn-complete" type="button" class="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+    <div id="ra-panel-actions" class="p-4 flex flex-col gap-2">
+      <button id="ra-btn-complete" type="button" class="w-full h-10 rounded-lg bg-accent hover:bg-accent-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-check-circle-fill"></i> Complete
       </button>
 
       <!-- Generate Bill Button -->
-      <button id="ra-btn-bill" type="button" class="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
-        <i class="bi bi-receipt"></i> Generate Bill
+      <button id="ra-btn-bill" type="button" class="w-full h-10 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
+        <i class="bi bi-receipt text-accent"></i> Generate Bill
       </button>
 
       <!-- No Bill Needed Button -->
-      <button id="ra-btn-no-bill" type="button" class="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[14px] font-bold flex items-center justify-center gap-2 transition-colors">
-        <i class="bi bi-slash-circle text-slate-600"></i> No Bill Needed
+      <button id="ra-btn-no-bill" type="button" class="w-full h-10 rounded-lg bg-surface hover:bg-surface-hover text-ink-mute hover:text-ink border border-hairline text-[13px] font-medium flex items-center justify-center gap-2 transition-colors">
+        <i class="bi bi-slash-circle"></i> No Bill Needed
       </button>
 
-      <button id="ra-btn-reschedule" type="button" class="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+      <button id="ra-btn-reschedule" type="button" class="w-full h-10 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-clock-fill"></i> Reschedule
       </button>
-      <button id="ra-btn-cancel" type="button" class="w-full h-11 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[14px] font-bold flex items-center justify-center gap-2 transition-colors">
+      <button id="ra-btn-cancel" type="button" class="w-full h-10 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-x-circle"></i> Cancel
       </button>
 
       <!-- Contact row -->
-      <div class="grid grid-cols-2 gap-2 mt-1.5 pt-2.5 border-t border-slate-200">
-        <button id="ra-btn-call" type="button" class="h-10 rounded-xl bg-sky-100 border border-sky-200 text-sky-800 hover:bg-sky-200/80 text-[13px] font-bold flex items-center justify-center gap-2 transition-colors">
-          <i class="bi bi-telephone-fill"></i> Call
+      <div class="grid grid-cols-2 gap-2 mt-1 pt-2 border-t border-hairline">
+        <button id="ra-btn-call" type="button" class="h-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors">
+          <i class="bi bi-telephone-fill text-blue-600"></i> Call
         </button>
-        <button id="ra-btn-whatsapp" type="button" class="h-10 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-[13px] font-bold flex items-center justify-center gap-2 transition-colors shadow-sm">
+        <button id="ra-btn-whatsapp" type="button" class="h-9 rounded-lg bg-accent-soft hover:bg-accent/15 text-accent border border-accent/20 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors">
           <i class="bi bi-whatsapp"></i> WhatsApp
         </button>
       </div>
     </div>
 
-    <div id="ra-panel-followup" class="hidden p-5">
-      <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-700 mb-3">Schedule next follow-up</div>
+    <div id="ra-panel-followup" class="hidden p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-blue-700 mb-3">Schedule next follow-up</div>
       <div class="mb-3">
-        <label for="ra-fu-category" class="block text-[12px] font-semibold text-slate-700 mb-1">Follow-up type</label>
-        <select id="ra-fu-category" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600">
+        <label for="ra-fu-category" class="block text-[12px] font-semibold text-ink mb-1">Follow-up type</label>
+        <select id="ra-fu-category" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring">
           <option value="standard">Regular follow-up</option>
           <option value="pending_reports">Pending reports check</option>
         </select>
       </div>
       <div class="mb-3">
-        <label for="ra-fu-date" class="block text-[12px] font-semibold text-slate-700 mb-1">Pick a date</label>
-        <input type="date" id="ra-fu-date" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" />
+        <label for="ra-fu-date" class="block text-[12px] font-semibold text-ink mb-1">Pick a date</label>
+        <input type="date" id="ra-fu-date" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring" />
       </div>
       <div class="mb-3">
-        <label for="ra-fu-interval" class="block text-[12px] font-semibold text-slate-700 mb-1">Or pick an interval</label>
-        <select id="ra-fu-interval" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600">
+        <label for="ra-fu-interval" class="block text-[12px] font-semibold text-ink mb-1">Or pick an interval</label>
+        <select id="ra-fu-interval" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring">
           <option value="">— Select interval —</option>
           <option value="3">3 days</option>
           <option value="7">1 week</option>
@@ -288,65 +280,65 @@ import AppLayout from '../layouts/AppLayout.astro';
         </select>
       </div>
       <div class="mb-4">
-        <label for="ra-fu-note" class="block text-[12px] font-semibold text-slate-700 mb-1">Note <span class="text-slate-400">(optional, e.g., reports ordered)</span></label>
-        <input type="text" id="ra-fu-note" placeholder="e.g., CBC & Thyroid reports pending" class="w-full h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[13.5px] focus:bg-white focus:outline-none focus:border-teal-600" />
+        <label for="ra-fu-note" class="block text-[12px] font-semibold text-ink mb-1">Note <span class="text-ink-faint font-normal">(optional, e.g., reports ordered)</span></label>
+        <input type="text" id="ra-fu-note" placeholder="e.g., CBC & Thyroid reports pending" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13px] focus:bg-surface focus-ring" />
       </div>
-      <div id="ra-followup-note" class="hidden mb-3 p-3 rounded-lg text-[12px] border bg-sky-50 text-sky-800 border-sky-200"></div>
-      <div class="flex gap-3">
-        <button id="ra-followup-back" type="button" class="flex-1 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[13px] font-semibold">Back</button>
-        <button id="ra-followup-save" type="button" class="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-bold">Mark Complete</button>
-      </div>
-    </div>
-
-    <div id="ra-panel-reschedule" class="hidden p-5">
-      <div class="text-[11px] font-bold uppercase tracking-widest text-amber-700 mb-3">Reschedule Appointment</div>
-      <div class="mb-3">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">New Date</label>
-        <input type="date" id="ra-res-date" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600" />
-      </div>
-      <div class="mb-3">
-        <label class="block text-[12px] font-semibold text-slate-700 mb-1">New Time Slot</label>
-        <select id="ra-res-slot" class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-teal-600"></select>
-      </div>
-      <div class="flex gap-3 mt-4">
-        <button id="ra-res-back" type="button" class="flex-1 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[13px] font-semibold">Back</button>
-        <button id="ra-res-save" type="button" class="flex-1 h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-bold">Move</button>
+      <div id="ra-followup-note" class="hidden mb-3 p-2.5 rounded-lg text-[12px] border bg-blue-50/80 text-blue-900 border-blue-200"></div>
+      <div class="flex gap-2.5">
+        <button id="ra-followup-back" type="button" class="flex-1 h-9 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[12.5px] font-semibold">Back</button>
+        <button id="ra-followup-save" type="button" class="flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Mark Complete</button>
       </div>
     </div>
 
-    <div id="ra-panel-cancel" class="hidden p-5">
-      <div class="text-[11px] font-bold uppercase tracking-widest text-rose-700 mb-3">Why cancel?</div>
-      <div class="grid grid-cols-2 gap-2 mb-4">
-        <button type="button" data-reason="patient" class="h-10 rounded-xl text-[12.5px] font-semibold bg-slate-50 border border-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Patient cancelled</button>
-        <button type="button" data-reason="no_show" class="h-10 rounded-xl text-[12.5px] font-semibold bg-slate-50 border border-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">No show</button>
-        <button type="button" data-reason="clinic" class="h-10 rounded-xl text-[12.5px] font-semibold bg-slate-50 border border-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Clinic cancelled</button>
-        <button type="button" data-reason="rescheduled" class="h-10 rounded-xl text-[12.5px] font-semibold bg-slate-50 border border-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Rescheduled</button>
+    <div id="ra-panel-reschedule" class="hidden p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-800 mb-3">Reschedule Appointment</div>
+      <div class="mb-3">
+        <label class="block text-[12px] font-semibold text-ink mb-1">New Date</label>
+        <input type="date" id="ra-res-date" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring" />
+      </div>
+      <div class="mb-3">
+        <label class="block text-[12px] font-semibold text-ink mb-1">New Time Slot</label>
+        <select id="ra-res-slot" class="w-full h-10 px-3 rounded-lg border border-hairline bg-surface-hover/50 text-[13.5px] focus:bg-surface focus-ring"></select>
+      </div>
+      <div class="flex gap-2.5 mt-4">
+        <button id="ra-res-back" type="button" class="flex-1 h-9 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[12.5px] font-semibold">Back</button>
+        <button id="ra-res-save" type="button" class="flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Move</button>
+      </div>
+    </div>
+
+    <div id="ra-panel-cancel" class="hidden p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-rose-700 mb-3">Why cancel?</div>
+      <div class="grid grid-cols-2 gap-2 mb-3.5">
+        <button type="button" data-reason="patient" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Patient cancelled</button>
+        <button type="button" data-reason="no_show" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">No show</button>
+        <button type="button" data-reason="clinic" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Clinic cancelled</button>
+        <button type="button" data-reason="rescheduled" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Rescheduled</button>
       </div>
 
-      <div id="ra-noshow-reminder-box" class="hidden mb-4 p-3.5 rounded-xl border border-amber-300 bg-amber-50">
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input id="ra-noshow-reminder-toggle" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-600" />
-          <span class="text-[12.5px] font-semibold text-slate-900 leading-snug">
+      <div id="ra-noshow-reminder-box" class="hidden mb-3.5 p-3 rounded-lg border border-amber-200 bg-amber-50/70">
+        <label class="flex items-start gap-2 cursor-pointer">
+          <input id="ra-noshow-reminder-toggle" type="checkbox" checked class="mt-0.5 rounded border-hairline text-blue-600 focus:ring-blue-600" />
+          <span class="text-[12px] font-semibold text-ink leading-snug">
             Add no-show call reminder to Follow-ups
-            <span class="block text-[11.5px] font-normal text-slate-600 mt-0.5">Keeps appointment cancelled (not counted as an appointment)</span>
+            <span class="block text-[11px] font-normal text-ink-mute mt-0.5">Keeps appointment cancelled (not counted as an appointment)</span>
           </span>
         </label>
-        <div id="ra-noshow-reminder-fields" class="mt-3 space-y-2.5">
+        <div id="ra-noshow-reminder-fields" class="mt-2.5 space-y-2">
           <div>
-            <label for="ra-noshow-reminder-date" class="block text-[11.5px] font-medium text-slate-700 mb-1">Call reminder date</label>
-            <input type="date" id="ra-noshow-reminder-date" class="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-[13.5px] focus:outline-none focus:border-teal-600" />
+            <label for="ra-noshow-reminder-date" class="block text-[11px] font-medium text-ink mb-1">Call reminder date</label>
+            <input type="date" id="ra-noshow-reminder-date" class="w-full h-9 px-2.5 rounded-lg border border-hairline bg-surface text-[13px] focus-ring" />
           </div>
           <div>
-            <label for="ra-noshow-reminder-note" class="block text-[11.5px] font-medium text-slate-700 mb-1">Reminder note <span class="text-slate-400">(optional)</span></label>
-            <input type="text" id="ra-noshow-reminder-note" placeholder="e.g., Missed new visit — call to check in" class="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-[13px] focus:outline-none focus:border-teal-600" />
+            <label for="ra-noshow-reminder-note" class="block text-[11px] font-medium text-ink mb-1">Reminder note <span class="text-ink-faint">(optional)</span></label>
+            <input type="text" id="ra-noshow-reminder-note" placeholder="e.g., Missed new visit — call to check in" class="w-full h-9 px-2.5 rounded-lg border border-hairline bg-surface text-[12.5px] focus-ring" />
           </div>
-          <button id="ra-noshow-cancel-confirm" type="button" class="w-full h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[13px] font-bold transition-colors">
+          <button id="ra-noshow-cancel-confirm" type="button" class="w-full h-9 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12.5px] font-semibold transition-colors">
             Confirm No-Show &amp; Set Reminder
           </button>
         </div>
       </div>
 
-      <button id="ra-cancel-back" type="button" class="text-[12.5px] font-semibold text-slate-600 hover:text-slate-900 transition-colors">← Back to actions</button>
+      <button id="ra-cancel-back" type="button" class="text-[12px] font-semibold text-ink-mute hover:text-ink transition-colors">← Back to actions</button>
     </div>
 
   </div>

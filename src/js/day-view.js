@@ -81,9 +81,14 @@ async function loadSchedule(clinicId) {
 }
 
 function renderHeader() {
+  const summaryEl = $('#header-day-summary');
   const dateEl = $('#day-date');
   const subEl = $('#day-sub');
 
+  if (summaryEl) {
+    summaryEl.classList.remove('hidden');
+    summaryEl.classList.add('flex');
+  }
   if (dateEl) dateEl.textContent = fmtDate(state.dateISO);
   if (subEl) {
     const total = state.appointments.filter((a) => a.status !== 'cancelled').length;
@@ -106,18 +111,19 @@ function renderHeader() {
       const d = isoToDate(iso);
       const dayName = ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
       const dayNum = d.getDate();
+      const monthShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
 
       const cls = isSelected
-        ? 'bg-ink text-white shadow-md'
+        ? 'bg-blue-700 text-white border border-blue-700 shadow-xs'
         : isTodayDate
-          ? 'bg-teal-50 text-teal-800 border border-teal-200/80 font-semibold'
-          : 'bg-slate-50/70 text-ink-mute hover:bg-teal-50/60 hover:text-ink';
+          ? 'bg-blue-50 text-blue-900 border border-blue-300/90 font-semibold'
+          : 'bg-surface-hover/70 text-ink border border-hairline hover:bg-blue-50/75 hover:border-blue-300';
 
       return `
         <button type="button" data-day="${iso}"
-          class="flex-1 flex flex-col items-center justify-center min-w-[55px] md:min-w-[60px] h-[52px] md:h-[56px] rounded-xl transition-all ${cls}">
-          <span class="text-[9px] font-bold tracking-widest uppercase opacity-75">${dayName}</span>
-          <span class="text-[15px] md:text-[16px] font-bold tnum leading-none mt-1">${dayNum}</span>
+          class="flex-1 flex flex-col items-center justify-center min-w-[60px] md:min-w-[66px] h-[50px] md:h-[54px] rounded-lg px-2 transition-all cursor-pointer ${cls}">
+          <span class="text-[9px] font-bold tracking-wider uppercase opacity-80">${dayName}</span>
+          <span class="text-[14px] md:text-[15px] font-bold tnum leading-tight mt-0.5">${dayNum} <span class="text-[10px] font-semibold opacity-75">${monthShort}</span></span>
         </button>`;
     }).join('');
 
@@ -125,7 +131,7 @@ function renderHeader() {
       el.addEventListener('click', () => goDate(el.getAttribute('data-day')));
     });
 
-    const selectedEl = strip.querySelector('.bg-ink');
+    const selectedEl = strip.querySelector('.bg-blue-700');
     if (selectedEl) {
       selectedEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     }
@@ -183,23 +189,23 @@ function renderGrid() {
       if (coveredSlots.has(slot)) return;
 
       tableHtml += `
-        <tr class="bg-slate-50/35 hover:bg-teal-50/75 transition-colors group cursor-pointer" data-empty-slot="${slot}">
-          <td class="px-4 md:px-5 py-3 md:py-3.5 text-[13px] md:text-[14px] font-bold text-slate-600 group-hover:text-teal-800 whitespace-nowrap border-l-4 border-l-transparent group-hover:border-l-teal-400">${fmtSlot(slot)}</td>
-          <td colspan="3" class="px-4 md:px-5 py-3 md:py-3.5 text-[12.5px] md:text-[13px] text-slate-400 group-hover:text-teal-700">
-            <div class="flex items-center justify-between">
+        <tr class="bg-surface/60 hover:bg-blue-50/65 transition-colors group cursor-pointer" data-empty-slot="${slot}">
+          <td class="px-4 py-3 text-[13px] font-bold text-slate-700 group-hover:text-blue-800 whitespace-nowrap border-l-[3px] border-l-transparent group-hover:border-l-blue-500">${fmtSlot(slot)}</td>
+          <td colspan="3" class="px-4 py-3 text-[12.5px] text-ink-faint group-hover:text-blue-700">
+            <div class="flex items-center justify-between gap-2">
               <span class="italic">Available slot</span>
-              <span class="opacity-0 group-hover:opacity-100 transition-opacity text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-100/80 text-teal-800">+ Book</span>
+              <span class="opacity-0 group-hover:opacity-100 transition-opacity text-[10.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">+ Book</span>
             </div>
           </td>
         </tr>`;
 
       mobileHtml += `
-        <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50/35 hover:bg-teal-50/75 transition-colors cursor-pointer border-b border-slate-100 border-l-4 border-l-transparent hover:border-l-teal-400 last:border-0 group" data-empty-slot="${slot}">
+        <div class="flex items-center justify-between gap-3 px-3.5 py-3 bg-surface/60 hover:bg-blue-50/65 transition-colors cursor-pointer border-b border-hairline border-l-[3px] border-l-transparent hover:border-l-blue-500 last:border-0 group" data-empty-slot="${slot}">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-[60px] shrink-0 text-[13px] font-bold text-slate-600 group-hover:text-teal-800 whitespace-nowrap">${fmtSlot(slot)}</div>
-            <div class="text-[12.5px] text-slate-400 italic group-hover:text-teal-700 truncate">Available slot</div>
+            <div class="w-[58px] shrink-0 text-[12.5px] font-bold text-slate-700 group-hover:text-blue-800 whitespace-nowrap">${fmtSlot(slot)}</div>
+            <div class="text-[12.5px] text-ink-faint italic group-hover:text-blue-700 truncate">Available slot</div>
           </div>
-          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200/60 shrink-0">+ Book</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0">+ Book</span>
         </div>`;
     } else {
       appts.forEach(a => {
@@ -209,14 +215,14 @@ function renderGrid() {
         const hasInvoice = a.notes && (a.notes.includes('Invoice:') || a.notes.includes('[No Bill]'));
 
         const rowTint = isCancelled
-          ? 'bg-rose-50/45 hover:bg-rose-50/80 border-l-4 border-l-rose-400'
+          ? 'bg-rose-50/45 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400'
           : isSeen
             ? (hasInvoice
-                ? 'bg-emerald-50/35 hover:bg-emerald-50/70 border-l-4 border-l-emerald-500'
-                : 'bg-amber-50/45 hover:bg-amber-50/80 border-l-4 border-l-amber-500')
+                ? 'bg-emerald-50/35 hover:bg-emerald-50/70 border-l-[3px] border-l-emerald-500'
+                : 'bg-amber-50/45 hover:bg-amber-50/80 border-l-[3px] border-l-amber-500')
             : (a.mode === 'call'
-                ? 'bg-pink-50/30 hover:bg-pink-50/65 border-l-4 border-l-pink-400'
-                : 'bg-white hover:bg-sky-50/55 border-l-4 border-l-sky-500');
+                ? 'bg-pink-50/30 hover:bg-pink-50/65 border-l-[3px] border-l-pink-400'
+                : 'bg-surface hover:bg-blue-50/55 border-l-[3px] border-l-blue-500');
 
         let statusBadge = '';
         if (isCancelled) {
@@ -228,51 +234,51 @@ function renderGrid() {
         } else {
           statusBadge = `
             <div class="hidden md:flex flex-nowrap gap-1.5 justify-end">
-               <button data-action="seen" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+               <button data-action="seen" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
                  <i class="bi bi-check-circle-fill"></i> Complete
                </button>
-               <button data-action="reschedule" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-amber-100/80 hover:bg-amber-200/80 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+               <button data-action="reschedule" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-amber-100/80 hover:bg-amber-200/80 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
                  <i class="bi bi-clock-fill"></i> Reschedule
                </button>
-               <button data-action="cancel" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+               <button data-action="cancel" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
                  <i class="bi bi-x-circle-fill"></i> Cancel
                </button>
             </div>`;
         }
 
         const typePillCls = a.type === 'new'
-          ? 'bg-indigo-600 text-white shadow-2xs'
-          : 'bg-sky-100 text-sky-800 border border-sky-200/70';
+          ? 'bg-blue-600 text-white shadow-2xs'
+          : 'bg-blue-100 text-blue-800 border border-blue-200/80';
 
         const modePillCls = a.mode === 'call'
           ? 'bg-pink-100 text-pink-800 border border-pink-200/70'
-          : 'bg-teal-100 text-teal-800 border border-teal-200/70';
+          : 'bg-sky-100 text-sky-800 border border-sky-200/70';
 
         tableHtml += `
-          <tr class="${rowTint} transition-colors border-b border-slate-100 cursor-pointer group" data-appt-id="${a.id}">
-            <td class="px-4 md:px-5 py-2.5 md:py-3 whitespace-nowrap text-[13px] font-bold text-ink ${isCancelled ? 'opacity-60' : ''}">
+          <tr class="${rowTint} transition-colors border-b border-hairline cursor-pointer group" data-appt-id="${a.id}">
+            <td class="px-4 py-2.5 whitespace-nowrap text-[13px] font-bold text-ink ${isCancelled ? 'opacity-60' : ''}">
               ${fmtSlot(slot)} – ${fmtSlot(addSlot(slot, state.schedule.slotMinutes, a.durationSlots || 1))}
             </td>
-            <td class="px-2 py-3 whitespace-nowrap">
+            <td class="px-3 py-2.5 whitespace-nowrap">
               <div class="flex gap-1 ${isCancelled ? 'opacity-60' : ''}">
                 <span class="px-2 py-0.5 rounded-md ${typePillCls} text-[9px] font-bold uppercase tracking-wider">${a.type === 'new' ? 'New' : 'F/U'}</span>
                 <span class="px-2 py-0.5 rounded-md ${modePillCls} text-[9px] font-bold uppercase tracking-wider">${a.mode || 'Visit'}</span>
               </div>
             </td>
-            <td class="px-4 md:px-5 py-2.5 md:py-3 text-[14px] font-bold text-ink group-hover:text-accent transition-colors ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
+            <td class="px-4 py-2.5 text-[13.5px] md:text-[14px] font-bold text-ink group-hover:text-blue-700 transition-colors ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
               ${esc(a.patientName)}
             </td>
-            <td class="px-4 md:px-5 py-2.5 md:py-3 text-right whitespace-nowrap">
+            <td class="px-4 py-2.5 text-right whitespace-nowrap">
                ${statusBadge}
             </td>
           </tr>`;
 
         mobileHtml += `
-          <div class="flex items-center gap-3 px-4 py-3 ${rowTint} transition-colors cursor-pointer group border-b border-slate-100 last:border-0 ${isSeen && hasInvoice ? 'opacity-75' : ''}" data-appt-id="${a.id}">
-            <div class="w-[60px] shrink-0 text-[13px] font-bold text-ink whitespace-nowrap ${isCancelled ? 'opacity-60' : ''}">
+          <div class="flex items-center gap-3 px-3.5 py-3 ${rowTint} transition-colors cursor-pointer group border-b border-hairline last:border-0 ${isSeen && hasInvoice ? 'opacity-75' : ''}" data-appt-id="${a.id}">
+            <div class="w-[58px] shrink-0 text-[12.5px] font-bold text-ink whitespace-nowrap ${isCancelled ? 'opacity-60' : ''}">
               ${fmtSlot(slot)}
             </div>
-            <div class="flex-1 min-w-0 text-[13.5px] font-bold text-ink group-hover:text-accent transition-colors truncate ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
+            <div class="flex-1 min-w-0 text-[13.5px] font-bold text-ink group-hover:text-blue-700 transition-colors truncate ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
               ${esc(a.patientName)}
             </div>
             <div class="shrink-0 flex items-center gap-1">
@@ -545,7 +551,7 @@ function renderCallRow(c, type) {
   const badgeLabel = isProblem ? 'P' : 'S';
 
   return `
-    <div class="flex items-start gap-3 px-4 py-3 ${leftBorder} cursor-pointer transition-colors border-b border-slate-100 last:border-b-0" data-call-id="${c.id}" data-type="${type}">
+    <div class="flex items-start gap-3 px-3.5 py-2.5 ${leftBorder} cursor-pointer transition-colors border-b border-hairline last:border-b-0" data-call-id="${c.id}" data-type="${type}">
       <div class="w-[50px] shrink-0 pt-0.5">
         <div class="text-[12px] font-bold text-ink tnum">${timeStr}</div>
         <div class="text-[10px] text-ink-faint tnum">${dateStr}</div>
@@ -574,7 +580,7 @@ function openCallActionModal(call) {
     : `Scheduled for ${fmtDate(call.date)} at ${fmtSlot(call.slot)}`;
 
   $('#ca-type').textContent = isProblem ? 'Problem Call' : 'Scheduled Call';
-  $('#ca-type').className = `px-2 py-0.5 rounded text-white text-[9px] font-bold uppercase ${isProblem ? 'bg-rose-500' : 'bg-sky-600'}`;
+  $('#ca-type').className = `px-2 py-0.5 rounded text-white text-[9px] font-bold uppercase ${isProblem ? 'bg-rose-500' : 'bg-blue-600'}`;
 
   const btnComplete = $('#ca-btn-complete');
   const btnConvert = $('#ca-btn-convert');
@@ -971,7 +977,7 @@ function openRowModal(appt) {
   const status = appt.status || 'booked';
   const isSeen = status === 'seen';
   const isCancelled = status === 'cancelled';
-  const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || appt.notes.includes('[No Bill]'));
+  const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || a.notes.includes('[No Bill]'));
 
   $('#ra-name').textContent = appt.patientName || 'Patient';
   $('#ra-time').textContent = `${fmtSlot(appt.slot)} - ${fmtSlot(addSlot(appt.slot, state.schedule.slotMinutes, appt.durationSlots || 1))}`;

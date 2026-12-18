@@ -4,8 +4,8 @@
 
 import { esc } from './lib/format.js';
 import { me, isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId } from './lib/clinic-context.js';
-import { get as getPatient, updatePatient, mergePatients, deletePatient, checkPatientReferences } from './patients.js';
+import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml } from './lib/clinic-context.js';
+import { get as getPatient, fetchAll as fetchAllPatients, updatePatient, mergePatients, deletePatient, checkPatientReferences } from './patients.js';
 import { listForPatient as listApptsForPatient } from './appointments.js';
 import { listForPatient as listFollowupsForPatient, FOLLOWUP_CATEGORIES } from './followups.js';
 import { openBillingDrawer } from './lib/billing-drawer.js';
@@ -27,6 +27,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   patientId: null,
   clinicId: null,
+  sharedClinicIds: [],
   patient: null,
   appointments: [],
   followups: [],
@@ -51,6 +52,7 @@ export async function startPatientView() {
   if (!m) return;
 
   state.clinicId = getActiveClinicId();
+  state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
   state.patientId = new URLSearchParams(location.search).get('id');
   if (!state.patientId) { renderError('No patient specified.'); return; }
 
@@ -81,8 +83,8 @@ async function loadHistory() {
   state.loading = true;
   try {
     const [appts, fus] = await Promise.all([
-      listApptsForPatient(state.clinicId, state.patientId),
-      listFollowupsForPatient(state.clinicId, state.patientId)
+      listApptsForPatient(state.sharedClinicIds, state.patientId),
+      listFollowupsForPatient(state.sharedClinicIds, state.patientId)
     ]);
     state.appointments = appts || [];
     state.followups = fus || [];
@@ -99,6 +101,11 @@ function renderHeader() {
   const p = state.patient;
   setText('#pt-name', p.name || 'Patient');
   setText('#pt-phone', p.phone || '');
+
+  const clinicEl = $('#pt-clinic');
+  if (clinicEl && state.sharedClinicIds.length > 1 && p.clinicId) {
+    clinicEl.outerHTML = `<span id="pt-clinic">${clinicBadgeHtml(p.clinicId, { compact: true })}</span>`;
+  }
 
   const metaEl = $('#pt-meta');
   if (metaEl) {
@@ -128,7 +135,7 @@ function renderHeader() {
 
   const billBtn = $('#pt-bill');
   if (billBtn) billBtn.addEventListener('click', () => {
-    openBillingDrawer(state.patientId);
+    openBillingDrawer(state.patientId, null, 'invoice', state.clinicId);
   });
 
   const callBtn = $('#pt-call');
@@ -465,6 +472,9 @@ function apptRow(a) {
   const typeBadge = a.type === 'new'
     ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">New Visit</span>`
     : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-sky-50 text-sky-700 border border-sky-200">Follow-up Visit</span>`;
+  const clinicPill = state.sharedClinicIds.length > 1 && a.clinicId
+    ? clinicBadgeHtml(a.clinicId, { compact: true })
+    : '';
 
   const modeLabel = a.mode === 'call' ? 'Phone Call' : 'Clinic Visit';
 
@@ -475,6 +485,7 @@ function apptRow(a) {
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-[13px] font-bold ${nameStyle} tnum">Visit on ${esc(fmtDate(a.date))}</span>
           <span class="text-[11.5px] text-ink-faint tnum">at ${esc(fmtSlot(a.slot))}</span>
+          ${clinicPill}
           ${typeBadge}
         </div>
         <div class="text-[12px] text-ink-mute mt-0.5 truncate">${esc(modeLabel)}</div>
@@ -558,6 +569,9 @@ function fuRow(f) {
   const today = todayISO();
   const info = followupStatusInfo(f, today);
   const catBadge = followupCategoryBadge(f.category);
+  const clinicPill = state.sharedClinicIds.length > 1 && f.clinicId
+    ? clinicBadgeHtml(f.clinicId, { compact: true })
+    : '';
   const reason = followupReasonText(f);
 
   const detailBits = [];
@@ -574,6 +588,7 @@ function fuRow(f) {
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-[13px] font-bold text-ink tnum">Call due: ${esc(fmtDate(f.dueDate))}</span>
+          ${clinicPill}
           ${catBadge}
         </div>
         <div class="text-[12px] text-ink-mute mt-0.5 truncate">${esc(detailBits.join(' · '))}</div>
@@ -748,13 +763,7 @@ function wireAdminActions() {
 async function openMergeModal() {
   if (state.allPatients.length === 0) {
     try {
-      const { collection, query, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-      const { db } = await import('./lib/firebase-init.js');
-      const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
-      const snap = await getDocs(q);
-      state.allPatients = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => p.deleted !== true);
+      state.allPatients = await fetchAllPatients(state.sharedClinicIds);
     } catch (err) {
       showToast('Could not load patients for merge', 'error');
       return;
@@ -836,6 +845,7 @@ function renderMergeCandidates(q) {
     return;
   }
 
+  const showBadge = state.sharedClinicIds.length > 1;
   list.innerHTML = state.mergeCandidates.map((p) => `
     <button type="button" data-absorb-id="${esc(p.id)}"
       class="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-surface-hover transition-colors">
@@ -843,7 +853,10 @@ function renderMergeCandidates(q) {
         ${esc((p.name || '?').charAt(0).toUpperCase())}
       </div>
       <div class="flex-1 min-w-0">
-        <div class="text-[13px] font-bold text-ink truncate">${esc(p.name)}</div>
+        <div class="flex items-center gap-2">
+          <div class="text-[13px] font-bold text-ink truncate">${esc(p.name)}</div>
+          ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+        </div>
         <div class="text-[11px] text-ink-mute truncate">${esc(p.phone || 'No phone')}</div>
       </div>
     </button>

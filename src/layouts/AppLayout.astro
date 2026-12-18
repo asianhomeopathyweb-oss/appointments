@@ -97,6 +97,7 @@ const path = Astro.url.pathname;
   <script>
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
     import { initClinicSwitcher } from '../js/lib/clinic-switcher.js';
+    import { clearClinicStorage } from '../js/lib/clinic-context.js';
     import { signOut } from '../js/lib/auth.js';
     import { closeBillingDrawer, openBillingDrawer, openPaymentInDrawer } from '../js/lib/billing-drawer.js';
     import { closePharmacyDrawer, openPharmacyDrawer } from '../js/lib/pharmacy-drawer.js';
@@ -190,6 +191,7 @@ const path = Astro.url.pathname;
     async function handleLogout() {
       if (!confirm('Are you sure you want to sign out?')) return;
       try {
+        clearClinicStorage();
         await signOut();
         location.replace('/login');
       } catch (err) {

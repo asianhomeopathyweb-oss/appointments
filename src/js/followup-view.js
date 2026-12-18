@@ -256,6 +256,7 @@ function doBook() {
   if (state.fu.patientId) params.set('patientId', state.fu.patientId);
   if (state.fu.dueDate) params.set('date', state.fu.dueDate);
   if (state.fu.id) params.set('followupId', state.fu.id);
+  if (state.fu.clinicId) params.set('clinicId', state.fu.clinicId);
   location.href = `/book?${params.toString()}`;
 }
 
@@ -415,7 +416,7 @@ async function performComplete(status, note) {
   if (state.saving) return;
   state.saving = true;
   try {
-    await resolve(state.fu.id, status, note);
+    await resolve(state.fu.id, status, note, state.fu.clinicId || null);
     showToast(status === 'done' ? 'Follow-up completed' : 'Follow-up closed');
     state.fu = await getFollowup(state.fu.id);
     render();

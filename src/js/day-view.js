@@ -4,7 +4,14 @@
 
 import { esc } from './lib/format.js';
 import { me } from './lib/auth-guards.js';
-import { getActiveClinicId, getActiveClinic } from './lib/clinic-context.js';
+import {
+  getActiveClinicId,
+  getClinic,
+  getSharedPatientClinicIds,
+  clinicName,
+  clinicCode,
+  clinicBadgeHtml
+} from './lib/clinic-context.js';
 import { subscribeForDay, updateStatus, reschedule as rescheduleAppt } from './appointments.js';
 import { createFromVisit, replacePendingWithVisit, findPendingForPatient, supersede, FOLLOWUP_CATEGORIES } from './followups.js';
 import { create as createCall, subscribeMergedPending, resolve as resolveCall, convertScheduledToVisit } from './calls.js';
@@ -16,18 +23,21 @@ import { todayISO, addDays, fmtDate, fmtSlot, isToday, isoToDate, intervalToDate
 import { showToast } from './lib/toast.js';
 import { checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { startInvoiceSync } from './lib/invoice-sync.js';
-import { doc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { db } from './lib/firebase-init.js';
 
 const state = {
   dateISO: todayISO(),
   clinicId: null,
+  sharedClinicIds: [],
+  viewClinicFilter: null, // 'all' or specific clinicId
   clinic: null,
-  schedule: null,
+  schedules: {},          // { [clinicId]: scheduleData | null }
   appointments: [],
   pendingCalls: { problem: [], scheduled: [] },
   unsubscribe: null,
   callsUnsubscribe: null,
+  invoiceSyncUnsubscribe: null,
   activeAppt: null,
   activeCall: null,
   billingAppt: null,
@@ -45,10 +55,18 @@ export async function startDayView() {
   state.clinicId = getActiveClinicId();
   if (!state.clinicId) return;
 
-  state.clinic = await getActiveClinic();
-  state.schedule = await loadSchedule(state.clinicId);
+  state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
+  state.viewClinicFilter = state.sharedClinicIds.length > 1 ? 'all' : state.clinicId;
 
   readQueryParams();
+
+  const [activeClinic, loadedSchedules] = await Promise.all([
+    getClinic(state.clinicId),
+    Promise.all(state.sharedClinicIds.map(async (cid) => [cid, await loadSchedule(cid)]))
+  ]);
+  state.clinic = activeClinic;
+  state.schedules = Object.fromEntries(loadedSchedules);
+
   wireNavButtons();
   wireDatePickers();
   wireRowModal();
@@ -57,27 +75,94 @@ export async function startDayView() {
   wireBillingSync();
   wireBillingPromptModal();
 
+  renderClinicFilter();
   renderHeader();
   renderGrid();
   subscribe();
   startCallsSubscription();
-  startInvoiceSync(state.clinicId, () => state.appointments);
+  state.invoiceSyncUnsubscribe = startInvoiceSync(state.sharedClinicIds, () => state.appointments);
 }
 
 function readQueryParams() {
   const p = new URLSearchParams(location.search);
   const d = p.get('date');
   if (d) state.dateISO = d;
+  const c = p.get('clinic');
+  if (c && state.sharedClinicIds.length > 1) {
+    if (c === 'all' || state.sharedClinicIds.includes(c)) {
+      state.viewClinicFilter = c;
+    }
+  }
+}
+
+function getVisibleClinicIds() {
+  if (state.sharedClinicIds.length <= 1) return [state.clinicId];
+  if (state.viewClinicFilter === 'all') return state.sharedClinicIds;
+  if (state.sharedClinicIds.includes(state.viewClinicFilter)) return [state.viewClinicFilter];
+  return [state.clinicId];
+}
+
+function getScheduleForClinic(clinicId) {
+  return state.schedules[clinicId] || null;
 }
 
 async function loadSchedule(clinicId) {
-  const { doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-  const { db } = await import('./lib/firebase-init.js');
   try {
     const snap = await getDoc(doc(db, 'clinicSchedule', clinicId));
     if (!snap.exists()) return null;
     return snap.data();
   } catch { return null; }
+}
+
+function renderClinicFilter() {
+  const wrap = $('#day-clinic-filter-wrap');
+  const root = $('#day-clinic-filter');
+  const hint = $('#day-clinic-filter-hint');
+  if (!wrap || !root) return;
+
+  if (state.sharedClinicIds.length <= 1) {
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+
+  const allCodes = state.sharedClinicIds.map((cid) => clinicCode(cid)).join(' + ');
+  const options = [
+    { value: 'all', label: `All (${allCodes})` },
+    ...state.sharedClinicIds.map((cid) => ({ value: cid, label: clinicCode(cid) }))
+  ];
+
+  root.innerHTML = options.map((opt) => {
+    const active = state.viewClinicFilter === opt.value;
+    const cls = active
+      ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
+      : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap';
+    return `<button type="button" data-clinic-filter="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+  }).join('');
+
+  if (hint) {
+    hint.textContent = state.viewClinicFilter === 'all'
+      ? `Showing ${allCodes} schedules`
+      : `Showing ${clinicName(state.viewClinicFilter)} schedule`;
+  }
+
+  root.querySelectorAll('[data-clinic-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-clinic-filter');
+      if (!next || next === state.viewClinicFilter) return;
+      state.viewClinicFilter = next;
+
+      const url = new URL(location.href);
+      url.searchParams.set('clinic', next);
+      history.replaceState(null, '', url);
+
+      renderClinicFilter();
+      renderGrid();
+      subscribe();
+      startCallsSubscription();
+    });
+  });
 }
 
 function renderHeader() {
@@ -158,39 +243,134 @@ function getCoveredSlotSet(slots, appointments) {
   return covered;
 }
 
+function buildTimelineEntries(visibleIds) {
+  const entries = [];
+  let anySchedule = false;
+  let anyOpen = false;
+
+  if (visibleIds.length <= 1) {
+    const cid = visibleIds[0];
+    const schedule = getScheduleForClinic(cid);
+    const grouped = groupBySlot(state.appointments);
+    const usedSlots = new Set();
+
+    if (schedule) {
+      anySchedule = true;
+      if (isDayOpen(schedule, state.dateISO)) {
+        anyOpen = true;
+        const slots = generateSlots(schedule);
+        const coveredSlots = getCoveredSlotSet(slots, state.appointments);
+
+        slots.forEach((slot) => {
+          const appts = grouped[slot] || [];
+          usedSlots.add(slot);
+          if (appts.length === 0 && coveredSlots.has(slot)) return;
+          entries.push({
+            clinicId: cid,
+            slot,
+            schedule,
+            appts
+          });
+        });
+      }
+    }
+
+    for (const [slot, appts] of Object.entries(grouped)) {
+      if (usedSlots.has(slot) || appts.length === 0) continue;
+      entries.push({
+        clinicId: cid,
+        slot,
+        schedule: schedule || { slotMinutes: 15 },
+        appts
+      });
+    }
+
+    entries.sort((a, b) => (a.slot || '').localeCompare(b.slot || ''));
+    return { entries, anySchedule, anyOpen };
+  }
+
+  // Unified multi-clinic view (one doctor across twin clinics):
+  // Merge open clinic slot grids into a single chronological timeline (no duplicate empty rows).
+  const slotSet = new Set();
+  visibleIds.forEach((cid) => {
+    const schedule = getScheduleForClinic(cid);
+    if (!schedule) return;
+    anySchedule = true;
+    if (!isDayOpen(schedule, state.dateISO)) return;
+    anyOpen = true;
+    for (const s of generateSlots(schedule)) {
+      slotSet.add(s);
+    }
+  });
+
+  const unifiedSlots = [...slotSet].sort((a, b) => a.localeCompare(b));
+  const grouped = groupBySlot(state.appointments);
+  const coveredSlots = getCoveredSlotSet(unifiedSlots, state.appointments);
+  const usedSlots = new Set();
+
+  unifiedSlots.forEach((slot) => {
+    const appts = grouped[slot] || [];
+    usedSlots.add(slot);
+    if (appts.length === 0 && coveredSlots.has(slot)) return;
+    entries.push({
+      clinicId: state.clinicId,
+      slot,
+      schedule: getScheduleForClinic(state.clinicId) || { slotMinutes: 15 },
+      appts
+    });
+  });
+
+  for (const [slot, appts] of Object.entries(grouped)) {
+    if (usedSlots.has(slot) || appts.length === 0) continue;
+    const firstCid = appts[0]?.clinicId || state.clinicId;
+    entries.push({
+      clinicId: firstCid,
+      slot,
+      schedule: getScheduleForClinic(firstCid) || { slotMinutes: 15 },
+      appts
+    });
+  }
+
+  entries.sort((a, b) => (a.slot || '').localeCompare(b.slot || ''));
+  return { entries, anySchedule, anyOpen };
+}
+
 function renderGrid() {
   const tableRoot = $('#day-grid');
   const mobileRoot = $('#day-mobile-list');
   if (!tableRoot || !mobileRoot) return;
 
-  if (!state.schedule) {
+  const visibleIds = getVisibleClinicIds();
+  const showClinicBadge = state.sharedClinicIds.length > 1;
+  const { entries, anySchedule, anyOpen } = buildTimelineEntries(visibleIds);
+
+  if (!anySchedule && entries.length === 0) {
     tableRoot.innerHTML = `<tr><td colspan="4" class="p-10 text-center text-ink-mute">No schedule set up.</td></tr>`;
     mobileRoot.innerHTML = `<div class="p-10 text-center text-ink-mute">No schedule set up.</div>`;
     return;
   }
 
-  if (!isDayOpen(state.schedule, state.dateISO)) {
-    tableRoot.innerHTML = `<tr><td colspan="4" class="p-10 text-center text-ink-mute">Clinic is closed on this day.</td></tr>`;
-    mobileRoot.innerHTML = `<div class="p-10 text-center text-ink-mute">Clinic is closed on this day.</div>`;
+  if (!anyOpen && entries.length === 0) {
+    const closedLabel = visibleIds.length > 1 ? 'All selected clinics are closed on this day.' : 'Clinic is closed on this day.';
+    tableRoot.innerHTML = `<tr><td colspan="4" class="p-10 text-center text-ink-mute">${closedLabel}</td></tr>`;
+    mobileRoot.innerHTML = `<div class="p-10 text-center text-ink-mute">${closedLabel}</div>`;
     return;
   }
-
-  const slots = generateSlots(state.schedule);
-  const grouped = groupBySlot(state.appointments);
-  const coveredSlots = getCoveredSlotSet(slots, state.appointments);
 
   let tableHtml = '';
   let mobileHtml = '';
 
-  slots.forEach(slot => {
-    const appts = grouped[slot] || [];
+  entries.forEach((entry) => {
+    const { clinicId: entryClinicId, slot, schedule, appts } = entry;
+    const clinicPill = showClinicBadge ? clinicBadgeHtml(entryClinicId, { compact: true }) : '';
+    const slotMins = schedule?.slotMinutes || 15;
 
     if (appts.length === 0) {
-      if (coveredSlots.has(slot)) return;
-
       tableHtml += `
-        <tr class="bg-surface/60 hover:bg-blue-50/65 transition-colors group cursor-pointer" data-empty-slot="${slot}">
-          <td class="px-4 py-3 text-[13px] font-bold text-slate-700 group-hover:text-blue-800 whitespace-nowrap border-l-[3px] border-l-transparent group-hover:border-l-blue-500">${fmtSlot(slot)}</td>
+        <tr class="bg-surface/60 hover:bg-blue-50/65 transition-colors group cursor-pointer" data-empty-slot="${esc(slot)}" data-slot-clinic="${esc(entryClinicId)}">
+          <td class="px-4 py-3 text-[13px] font-bold text-slate-700 group-hover:text-blue-800 whitespace-nowrap border-l-[3px] border-l-transparent group-hover:border-l-blue-500">
+            ${fmtSlot(slot)}
+          </td>
           <td colspan="3" class="px-4 py-3 text-[12.5px] text-ink-faint group-hover:text-blue-700">
             <div class="flex items-center justify-between gap-2">
               <span class="italic">Available slot</span>
@@ -200,7 +380,7 @@ function renderGrid() {
         </tr>`;
 
       mobileHtml += `
-        <div class="flex items-center justify-between gap-3 px-3.5 py-3 bg-surface/60 hover:bg-blue-50/65 transition-colors cursor-pointer border-b border-hairline border-l-[3px] border-l-transparent hover:border-l-blue-500 last:border-0 group" data-empty-slot="${slot}">
+        <div class="flex items-center justify-between gap-3 px-3.5 py-3 bg-surface/60 hover:bg-blue-50/65 transition-colors cursor-pointer border-b border-hairline border-l-[3px] border-l-transparent hover:border-l-blue-500 last:border-0 group" data-empty-slot="${esc(slot)}" data-slot-clinic="${esc(entryClinicId)}">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-[58px] shrink-0 text-[12.5px] font-bold text-slate-700 group-hover:text-blue-800 whitespace-nowrap">${fmtSlot(slot)}</div>
             <div class="text-[12.5px] text-ink-faint italic group-hover:text-blue-700 truncate">Available slot</div>
@@ -208,7 +388,11 @@ function renderGrid() {
           <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0">+ Book</span>
         </div>`;
     } else {
-      appts.forEach(a => {
+      appts.forEach((a) => {
+        const apptClinicId = a.clinicId || entryClinicId;
+        const apptSchedule = getScheduleForClinic(apptClinicId) || schedule;
+        const apptSlotMins = apptSchedule?.slotMinutes || slotMins;
+        const apptClinicPill = showClinicBadge ? clinicBadgeHtml(apptClinicId, { compact: true }) : '';
         const status = a.status || 'booked';
         const isSeen = status === 'seen';
         const isCancelled = status === 'cancelled';
@@ -257,10 +441,11 @@ function renderGrid() {
         tableHtml += `
           <tr class="${rowTint} transition-colors border-b border-hairline cursor-pointer group" data-appt-id="${a.id}">
             <td class="px-4 py-2.5 whitespace-nowrap text-[13px] font-bold text-ink ${isCancelled ? 'opacity-60' : ''}">
-              ${fmtSlot(slot)} – ${fmtSlot(addSlot(slot, state.schedule.slotMinutes, a.durationSlots || 1))}
+              ${fmtSlot(slot)} – ${fmtSlot(addSlot(slot, apptSlotMins, a.durationSlots || 1))}
             </td>
             <td class="px-3 py-2.5 whitespace-nowrap">
-              <div class="flex gap-1 ${isCancelled ? 'opacity-60' : ''}">
+              <div class="flex gap-1 items-center ${isCancelled ? 'opacity-60' : ''}">
+                ${apptClinicPill}
                 <span class="px-2 py-0.5 rounded-md ${typePillCls} text-[9px] font-bold uppercase tracking-wider">${a.type === 'new' ? 'New' : 'F/U'}</span>
                 <span class="px-2 py-0.5 rounded-md ${modePillCls} text-[9px] font-bold uppercase tracking-wider">${a.mode || 'Visit'}</span>
               </div>
@@ -274,12 +459,15 @@ function renderGrid() {
           </tr>`;
 
         mobileHtml += `
-          <div class="flex items-center gap-3 px-3.5 py-3 ${rowTint} transition-colors cursor-pointer group border-b border-hairline last:border-0 ${isSeen && hasInvoice ? 'opacity-75' : ''}" data-appt-id="${a.id}">
+          <div class="flex items-center gap-2.5 px-3.5 py-3 ${rowTint} transition-colors cursor-pointer group border-b border-hairline last:border-0 ${isSeen && hasInvoice ? 'opacity-75' : ''}" data-appt-id="${a.id}">
             <div class="w-[58px] shrink-0 text-[12.5px] font-bold text-ink whitespace-nowrap ${isCancelled ? 'opacity-60' : ''}">
               ${fmtSlot(slot)}
             </div>
-            <div class="flex-1 min-w-0 text-[13.5px] font-bold text-ink group-hover:text-blue-700 transition-colors truncate ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
-              ${esc(a.patientName)}
+            <div class="flex-1 min-w-0 flex items-center gap-1.5">
+              ${apptClinicPill}
+              <span class="text-[13.5px] font-bold text-ink group-hover:text-blue-700 transition-colors truncate ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
+                ${esc(a.patientName)}
+              </span>
             </div>
             <div class="shrink-0 flex items-center gap-1">
                ${isCancelled
@@ -303,7 +491,10 @@ function renderGrid() {
     root.querySelectorAll('[data-empty-slot]').forEach(el => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
-        onEmptySlotClick(el.getAttribute('data-empty-slot'));
+        onEmptySlotClick(
+          el.getAttribute('data-empty-slot'),
+          el.getAttribute('data-slot-clinic') || state.clinicId
+        );
       });
     });
 
@@ -393,7 +584,7 @@ function wireBillingPromptModal() {
 
     closeBillingPrompt();
     state.cameFromFollowup = true;
-    openBillingDrawer(appt.patientId, appt.id);
+    openBillingDrawer(appt.patientId, appt.id, 'invoice', appt.clinicId || state.clinicId);
   });
 
   $('#bp-btn-nobill')?.addEventListener('click', async () => {
@@ -436,7 +627,7 @@ function startCallsSubscription() {
   renderCallsPanel();
 
   state.callsUnsubscribe = subscribeMergedPending(
-    state.clinicId,
+    getVisibleClinicIds(),
     (merged) => {
       state.pendingCalls = merged;
       renderCallsPanel();
@@ -445,17 +636,6 @@ function startCallsSubscription() {
       console.error('[day-view] calls subscription failed', err);
     }
   );
-}
-
-function stopCallsSubscription() {
-  if (state.callsUnsubscribe) {
-    try { state.callsUnsubscribe(); } catch {}
-    state.callsUnsubscribe = null;
-  }
-}
-
-async function loadCallsPanel() {
-  // no-op
 }
 
 function renderCallsPanel() {
@@ -549,6 +729,9 @@ function renderCallRow(c, type) {
     ? 'bg-rose-100 text-rose-800 border border-rose-200/70'
     : 'bg-sky-100 text-sky-800 border border-sky-200/70';
   const badgeLabel = isProblem ? 'P' : 'S';
+  const clinicPill = state.sharedClinicIds.length > 1 && c.clinicId
+    ? clinicBadgeHtml(c.clinicId, { compact: true })
+    : '';
 
   return `
     <div class="flex items-start gap-3 px-3.5 py-2.5 ${leftBorder} cursor-pointer transition-colors border-b border-hairline last:border-b-0" data-call-id="${c.id}" data-type="${type}">
@@ -560,7 +743,8 @@ function renderCallRow(c, type) {
         <div class="text-[13.5px] font-bold text-ink truncate">${esc(c.patientName)}</div>
         <div class="text-[11px] text-ink-mute truncate">${esc(subtitle)}</div>
       </div>
-      <div class="shrink-0">
+      <div class="shrink-0 flex items-center gap-1">
+        ${clinicPill}
         <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${badgeCls}">${badgeLabel}</span>
       </div>
     </div>`;
@@ -632,13 +816,14 @@ function wireCallActionModal() {
   $('#ca-btn-complete')?.addEventListener('click', async () => {
     if (!state.activeCall) return;
     const call = state.activeCall;
+    const callClinicId = call.clinicId || state.clinicId;
     try {
       if (call._type === 'problem') {
-        await resolveCall(call.id, 'completed', 'Marked from Day View');
+        await resolveCall(call.id, 'completed', 'Marked from Day View', callClinicId);
         showToast('Call resolved', 'success');
       } else {
-        await updateStatus(call.id, 'seen', '');
-        try { invalidateOccupancy(state.clinicId, call.date); } catch {}
+        await updateStatus(call.id, 'seen', '', callClinicId);
+        try { invalidateOccupancy(callClinicId, call.date); } catch {}
         showToast('Call completed', 'success');
       }
       closeCallActionModal();
@@ -651,10 +836,11 @@ function wireCallActionModal() {
   $('#ca-btn-convert')?.addEventListener('click', async () => {
     if (!state.activeCall) return;
     const call = state.activeCall;
+    const callClinicId = call.clinicId || state.clinicId;
 
     if (call._type === 'scheduled') {
       try {
-        await convertScheduledToVisit(call.id);
+        await convertScheduledToVisit(call.id, callClinicId);
         showToast('Converted to visit', 'success');
         closeCallActionModal();
       } catch (err) {
@@ -665,7 +851,7 @@ function wireCallActionModal() {
     }
 
     try {
-      await resolveCall(call.id, 'add_to_appointment', 'Converted to appointment');
+      await resolveCall(call.id, 'add_to_appointment', 'Converted to appointment', callClinicId);
     } catch (err) {
       console.error('[day-view] resolve before convert failed', err);
     }
@@ -680,6 +866,7 @@ function wireCallActionModal() {
     }
     params.set('date', todayISO());
     params.set('fromCall', call.id);
+    if (callClinicId) params.set('clinicId', callClinicId);
 
     location.href = `/book?${params.toString()}`;
   });
@@ -687,11 +874,12 @@ function wireCallActionModal() {
   $('#ca-btn-cancel')?.addEventListener('click', async () => {
     if (!state.activeCall) return;
     const call = state.activeCall;
+    const callClinicId = call.clinicId || state.clinicId;
 
     if (call._type === 'problem') {
       if (!confirm('Dismiss this problem call?')) return;
       try {
-        await resolveCall(call.id, 'completed', 'Dismissed from Day View');
+        await resolveCall(call.id, 'completed', 'Dismissed from Day View', callClinicId);
         showToast('Call dismissed', 'success');
         closeCallActionModal();
       } catch (err) {
@@ -705,8 +893,8 @@ function wireCallActionModal() {
     if (!reason) return;
 
     try {
-      await updateStatus(call.id, 'cancelled', reason);
-      try { invalidateOccupancy(state.clinicId, call.date); } catch {}
+      await updateStatus(call.id, 'cancelled', reason, callClinicId);
+      try { invalidateOccupancy(callClinicId, call.date); } catch {}
       showToast('Appointment cancelled', 'success');
       closeCallActionModal();
     } catch (err) {
@@ -758,11 +946,15 @@ function wireQuickCallModal() {
     const q = e.target.value.trim();
     if (q.length < 2) { resultsEl.innerHTML = ''; return; }
     timer = setTimeout(async () => {
-      const byName = await searchByName(state.clinicId, q, 5);
+      const byName = await searchByName(state.sharedClinicIds, q, 5);
+      const showBadge = state.sharedClinicIds.length > 1;
       if (byName.length > 0) {
         resultsEl.innerHTML = byName.map(p => `
           <div data-pid="${p.id}" data-pname="${esc(p.name)}" data-pphone="${esc(p.phone || '')}" class="px-3 py-2 hover:bg-surface-hover cursor-pointer border-b border-hairline last:border-0 text-[13px]">
-            <div class="font-bold text-ink">${esc(p.name)}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-ink truncate">${esc(p.name)}</div>
+              ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             ${p.phone ? `<div class="text-[11px] text-ink-mute">${esc(p.phone)}</div>` : ''}
           </div>`).join('');
       } else {
@@ -794,12 +986,16 @@ function wireQuickCallModal() {
       return;
     }
 
+    const targetClinicId = (state.viewClinicFilter && state.viewClinicFilter !== 'all')
+      ? state.viewClinicFilter
+      : state.clinicId;
+
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
 
     try {
       await createCall({
-        clinicId: state.clinicId,
+        clinicId: targetClinicId,
         patientId: state.qcPatient ? state.qcPatient.id : null,
         patientName: name,
         patientPhone: phone,
@@ -826,7 +1022,8 @@ async function handleRowAction(action, id) {
   if (!appt) return;
 
   if (action === 'rebook') {
-    location.href = `/book?date=${encodeURIComponent(state.dateISO)}&slot=${encodeURIComponent(appt.slot)}`;
+    const clinicParam = `&clinicId=${encodeURIComponent(appt.clinicId || state.clinicId)}`;
+    location.href = `/book?date=${encodeURIComponent(state.dateISO)}&slot=${encodeURIComponent(appt.slot)}${clinicParam}`;
     return;
   }
 
@@ -871,7 +1068,7 @@ function groupBySlot(appointments) {
 function subscribe() {
   if (state.unsubscribe) state.unsubscribe();
   state.unsubscribe = subscribeForDay(
-    state.clinicId,
+    getVisibleClinicIds(),
     state.dateISO,
     (rows) => {
       state.appointments = rows;
@@ -916,8 +1113,13 @@ function goDate(iso) {
   subscribe();
 }
 
-function onEmptySlotClick(slot) {
-  location.href = `/book?date=${encodeURIComponent(state.dateISO)}&slot=${encodeURIComponent(slot)}`;
+function onEmptySlotClick(slot, slotClinicId = state.clinicId) {
+  const params = new URLSearchParams({
+    date: state.dateISO,
+    slot
+  });
+  if (slotClinicId) params.set('clinicId', slotClinicId);
+  location.href = `/book?${params.toString()}`;
 }
 
 // ============================================================
@@ -957,7 +1159,7 @@ function resetNoShowBox(appt) {
 
 async function loadPendingFollowup(appt) {
   try {
-    state.pendingFollowup = await findPendingForPatient(state.clinicId, appt.patientId);
+    state.pendingFollowup = await findPendingForPatient(state.sharedClinicIds, appt.patientId);
     const note = $('#ra-followup-note');
     if (state.pendingFollowup && note) {
       note.innerHTML = `Patient has an existing follow-up scheduled for <strong>${fmtDate(state.pendingFollowup.dueDate)}</strong>.`;
@@ -974,15 +1176,28 @@ function openRowModal(appt) {
   state.activeAppt = appt;
   resetNoShowBox(appt);
 
+  const apptClinicId = appt.clinicId || state.clinicId;
+  const schedule = getScheduleForClinic(apptClinicId);
+  const slotMins = schedule?.slotMinutes || 15;
+
   const status = appt.status || 'booked';
   const isSeen = status === 'seen';
   const isCancelled = status === 'cancelled';
-  const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || a.notes.includes('[No Bill]'));
+  const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || appt.notes.includes('[No Bill]'));
 
   $('#ra-name').textContent = appt.patientName || 'Patient';
-  $('#ra-time').textContent = `${fmtSlot(appt.slot)} - ${fmtSlot(addSlot(appt.slot, state.schedule.slotMinutes, appt.durationSlots || 1))}`;
+  $('#ra-time').textContent = `${fmtSlot(appt.slot)} - ${fmtSlot(addSlot(appt.slot, slotMins, appt.durationSlots || 1))}`;
   $('#ra-type').textContent = appt.type === 'new' ? 'New' : 'Followup';
   $('#ra-mode').textContent = appt.mode || 'Visit';
+
+  const raClinic = $('#ra-clinic');
+  if (raClinic) {
+    if (state.sharedClinicIds.length > 1) {
+      raClinic.outerHTML = `<span id="ra-clinic">${clinicBadgeHtml(apptClinicId)}</span>`;
+    } else {
+      raClinic.className = 'hidden';
+    }
+  }
 
   const btnComplete = $('#ra-btn-complete');
   const btnReschedule = $('#ra-btn-reschedule');
@@ -1039,14 +1254,16 @@ function closeRowModal() {
 }
 
 async function cancelAppointmentWithReason(appt, reason, { addReminder = false, reminderDate = '', reminderNote = '' } = {}) {
-  await updateStatus(appt.id, 'cancelled', reason);
-  invalidateOccupancy(state.clinicId, appt.date);
+  const apptClinicId = appt.clinicId || state.clinicId;
+  await updateStatus(appt.id, 'cancelled', reason, apptClinicId);
+  invalidateOccupancy(apptClinicId, appt.date);
 
   if (reason === 'no_show' && addReminder && reminderDate) {
     const cleanNote = (reminderNote || '').trim() || `Missed visit on ${fmtDate(appt.date)} — call to follow up`;
     await replacePendingWithVisit(appt, null, reminderDate, {
       category: FOLLOWUP_CATEGORIES.NO_SHOW_CALL,
-      note: cleanNote
+      note: cleanNote,
+      sharedClinicIds: state.sharedClinicIds
     });
   }
 
@@ -1092,7 +1309,7 @@ function wireRowModal() {
     const appt = state.activeAppt;
     if (!appt) return;
     closeRowModal();
-    openBillingDrawer(appt.patientId, appt.id);
+    openBillingDrawer(appt.patientId, appt.id, 'invoice', appt.clinicId || state.clinicId);
   });
 
   $('#ra-btn-no-bill')?.addEventListener('click', async () => {
@@ -1193,6 +1410,7 @@ function wireRowModal() {
   $('#ra-followup-save')?.addEventListener('click', async () => {
     const appt = state.activeAppt;
     if (!appt) return;
+    const apptClinicId = appt.clinicId || state.clinicId;
 
     const pickedDate = $('#ra-fu-date').value;
     const pickedInterval = $('#ra-fu-interval').value;
@@ -1219,15 +1437,16 @@ function wireRowModal() {
     }
 
     try {
-      await updateStatus(appt.id, 'seen', '');
-      invalidateOccupancy(state.clinicId, appt.date);
+      await updateStatus(appt.id, 'seen', '', apptClinicId);
+      invalidateOccupancy(apptClinicId, appt.date);
 
       if (dueDate) {
         if (state.pendingFollowup) {
           await supersede(
             state.pendingFollowup.id,
             `Visited early on ${appt.date}`,
-            dueDate
+            dueDate,
+            state.pendingFollowup.clinicId || apptClinicId
           );
         }
         await createFromVisit(appt, days || null, dueDate, {
@@ -1264,6 +1483,7 @@ function wireRowModal() {
   $('#ra-res-save')?.addEventListener('click', async () => {
     const appt = state.activeAppt;
     if (!appt) return;
+    const apptClinicId = appt.clinicId || state.clinicId;
 
     const newDate = $('#ra-res-date').value;
     const newSlot = $('#ra-res-slot').value;
@@ -1271,24 +1491,30 @@ function wireRowModal() {
 
     try {
       const occ = await checkSlotOccupancy({
-        clinicId: state.clinicId,
+        clinicId: apptClinicId,
+        clinicIds: state.sharedClinicIds,
         dateISO: newDate,
         slot: newSlot,
-        excludeApptId: appt.id
+        excludeApptId: appt.id,
+        durationSlots: appt.durationSlots || 1,
+        bypassCache: true
       });
 
       if (occ.count > 0) {
-        const who = occ.conflict?.patientName || 'another patient';
+        const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+          ? ` (${clinicCode(occ.conflict.clinicId)})`
+          : '';
+        const who = (occ.conflict?.patientName || 'another patient') + conflictClinic;
         const proceed = confirm(
           `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Move anyway?`
         );
         if (!proceed) return;
       }
 
-      await rescheduleAppt(appt.id, newDate, newSlot);
+      await rescheduleAppt(appt.id, newDate, newSlot, apptClinicId);
 
-      try { invalidateOccupancy(state.clinicId, appt.date); } catch {}
-      try { invalidateOccupancy(state.clinicId, newDate); } catch {}
+      try { invalidateOccupancy(apptClinicId, appt.date); } catch {}
+      try { invalidateOccupancy(apptClinicId, newDate); } catch {}
 
       showToast('Appointment moved', 'success');
       closeRowModal();
@@ -1333,7 +1559,10 @@ async function populateRescheduleSlots() {
   const appt = state.activeAppt;
   if (!appt) return;
 
-  if (!state.schedule) {
+  const apptClinicId = appt.clinicId || state.clinicId;
+  const schedule = getScheduleForClinic(apptClinicId);
+
+  if (!schedule) {
     showToast('Could not load schedule', 'error');
     return;
   }
@@ -1345,14 +1574,15 @@ async function populateRescheduleSlots() {
   if (!dateInput.value) dateInput.value = appt.date;
 
   const pickedDate = dateInput.value || appt.date;
-  const slots = generateSlots(state.schedule);
+  const slots = generateSlots(schedule);
 
   slotSelect.innerHTML = `<option value="">Loading slots…</option>`;
 
   const occupancies = await Promise.all(
     slots.map(slot =>
       checkSlotOccupancy({
-        clinicId: state.clinicId,
+        clinicId: apptClinicId,
+        clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
         excludeApptId: appt.id
@@ -1363,9 +1593,12 @@ async function populateRescheduleSlots() {
   slotSelect.innerHTML = slots.map((s, i) => {
     const occ = occupancies[i];
     const isOriginal = s === appt.slot && pickedDate === appt.date;
+    const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+      ? ` · ${clinicCode(occ.conflict.clinicId)}`
+      : '';
     const label = occ.count > 0
-      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'})`
+      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'}${conflictClinic})`
       : `${fmtSlot(s)} — Free`;
-    return `<option value="${s}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
+    return `<option value="${esc(s)}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
   }).join('');
 }

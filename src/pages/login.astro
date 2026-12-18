@@ -54,6 +54,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
   <script>
     import { signIn } from '../js/lib/auth.js';
+    import { clearClinicStorage } from '../js/lib/clinic-context.js';
 
     const params = new URLSearchParams(location.search);
     const form = document.getElementById('login-form');
@@ -77,6 +78,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       
       setBusy(true);
       try {
+        clearClinicStorage();
         await signIn(email, password);
         const next = params.get('next') || '/day';
         location.replace(next);

@@ -2,22 +2,25 @@
 // Billing Drawer (Iframe) — Invoices & Payments-In
 // ============================================================
 
+import { getActiveClinicId, clinicName } from './clinic-context.js';
+
 let checkInterval = null;
 let activeAppointmentId = null; // Which appointment we are billing
 let activeMode = 'invoice';     // 'invoice' | 'payment-in'
 let savedThisSession = false;   // Did we dispatch a save event for this open?
 
-function buildDrawerUrl(mode, patientId = null) {
+function buildDrawerUrl(mode, patientId = null, clinicId = null) {
   const base = mode === 'payment-in'
     ? 'https://billbook.asianhomeocare.in/payments-in.html'
     : 'https://billbook.asianhomeocare.in/invoice.html';
   const params = new URLSearchParams();
   if (patientId) params.set('patientId', patientId);
+  if (clinicId) params.set('clinicId', clinicId);
   params.set('embed', 'true');
   return `${base}?${params.toString()}`;
 }
 
-export function openBillingDrawer(patientId = null, appointmentId = null, mode = 'invoice') {
+export function openBillingDrawer(patientId = null, appointmentId = null, mode = 'invoice', clinicId = null) {
   const drawer = document.getElementById('billing-drawer');
   const iframe = document.getElementById('billing-iframe');
   const backdrop = document.getElementById('billing-backdrop');
@@ -28,15 +31,19 @@ export function openBillingDrawer(patientId = null, appointmentId = null, mode =
     return;
   }
 
+  const targetClinicId = clinicId || getActiveClinicId();
+
   activeMode = mode === 'payment-in' ? 'payment-in' : 'invoice';
   activeAppointmentId = appointmentId;
   savedThisSession = false;
 
   if (titleEl) {
-    titleEl.textContent = activeMode === 'payment-in' ? 'BillBook — Payment In' : 'BillBook — Invoice';
+    const label = activeMode === 'payment-in' ? 'BillBook — Payment In' : 'BillBook — Invoice';
+    const cLabel = targetClinicId ? ` (${clinicName(targetClinicId)})` : '';
+    titleEl.textContent = label + cLabel;
   }
 
-  iframe.src = buildDrawerUrl(activeMode, patientId);
+  iframe.src = buildDrawerUrl(activeMode, patientId, targetClinicId);
 
   backdrop.classList.remove('hidden');
   setTimeout(() => {
@@ -86,8 +93,8 @@ export function openBillingDrawer(patientId = null, appointmentId = null, mode =
   }, 1000);
 }
 
-export function openPaymentInDrawer(patientId = null, appointmentId = null) {
-  openBillingDrawer(patientId, appointmentId, 'payment-in');
+export function openPaymentInDrawer(patientId = null, appointmentId = null, clinicId = null) {
+  openBillingDrawer(patientId, appointmentId, 'payment-in', clinicId);
 }
 
 export function closeBillingDrawer() {

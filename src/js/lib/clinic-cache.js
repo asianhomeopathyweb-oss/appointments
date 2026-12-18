@@ -18,19 +18,7 @@ function makeKey(clinicId, collectionName) {
   return `${clinicId}::${collectionName}`;
 }
 
-/**
- * Fetches documents for a collection scoped to the active clinic,
- * reusing recent in-memory results unless `forceRefresh` is true or TTL expired.
- */
-export async function getCachedClinicCollection(
-  collectionName,
-  { ttlMs = DEFAULT_TTL_MS, forceRefresh = false } = {}
-) {
-  const clinicId = getActiveClinicId();
-  if (!clinicId) {
-    throw new Error('No active clinic selected.');
-  }
-
+async function fetchClinicCollection(clinicId, collectionName, { ttlMs = DEFAULT_TTL_MS, forceRefresh = false } = {}) {
   const key = makeKey(clinicId, collectionName);
   const now = Date.now();
   const existing = cacheStore.get(key);
@@ -45,6 +33,44 @@ export async function getCachedClinicCollection(
 
   cacheStore.set(key, { fetchedAt: now, rows });
   return rows;
+}
+
+/**
+ * Fetches documents for a collection scoped to the active clinic,
+ * reusing recent in-memory results unless `forceRefresh` is true or TTL expired.
+ */
+export async function getCachedClinicCollection(
+  collectionName,
+  { ttlMs = DEFAULT_TTL_MS, forceRefresh = false } = {}
+) {
+  const clinicId = getActiveClinicId();
+  if (!clinicId) {
+    throw new Error('No active clinic selected.');
+  }
+  return fetchClinicCollection(clinicId, collectionName, { ttlMs, forceRefresh });
+}
+
+/**
+ * Fetches and merges documents for a collection across multiple clinicIds
+ * in parallel (e.g. shared patients across twin clinics), deduped by doc id.
+ */
+export async function getCachedClinicCollections(
+  clinicIds,
+  collectionName,
+  { ttlMs = DEFAULT_TTL_MS, forceRefresh = false } = {}
+) {
+  const ids = [...new Set((Array.isArray(clinicIds) ? clinicIds : [clinicIds]).filter(Boolean))];
+  if (ids.length === 0) return [];
+  const lists = await Promise.all(
+    ids.map((cid) => fetchClinicCollection(cid, collectionName, { ttlMs, forceRefresh }))
+  );
+  const byId = new Map();
+  for (const list of lists) {
+    for (const row of list) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+  }
+  return [...byId.values()];
 }
 
 /**

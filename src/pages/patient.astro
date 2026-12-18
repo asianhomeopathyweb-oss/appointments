@@ -12,7 +12,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           <i class="bi bi-arrow-left text-[16px] md:text-[18px]"></i>
         </button>
         <div class="min-w-0">
-          <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-0.5">Patient Profile</div>
+          <div class="flex items-center gap-2 mb-0.5">
+            <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase">Patient Profile</div>
+            <span id="pt-clinic" class="hidden"></span>
+          </div>
           <div id="pt-name" class="text-[20px] md:text-[23px] font-bold text-ink tracking-tight truncate">—</div>
           <div id="pt-phone" class="text-[12.5px] md:text-[13px] font-medium text-ink-mute mt-0.5 tnum">—</div>
           <div id="pt-meta" class="hidden text-[11.5px] md:text-[12px] text-ink-faint mt-1 truncate"></div>

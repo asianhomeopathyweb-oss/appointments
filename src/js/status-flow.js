@@ -5,7 +5,7 @@
 // ============================================================
 
 import { me, isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId } from './lib/clinic-context.js';
+import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml, clinicCode } from './lib/clinic-context.js';
 import { get as getAppointment, updateStatus, reschedule as rescheduleAppt, updateAppointment, softDelete } from './appointments.js';
 import {
   FOLLOWUP_CATEGORIES,
@@ -28,6 +28,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   appointment: null,
   clinicId: null,
+  sharedClinicIds: [],
   schedule: null,
   pendingFollowup: null,
   cancelReason: null,
@@ -56,9 +57,13 @@ export async function startStatusFlow() {
   }
   if (!state.appointment) { renderError('Appointment not found.'); return; }
 
+  const apptClinicId = state.appointment.clinicId || state.clinicId;
+  state.clinicId = apptClinicId;
+  state.sharedClinicIds = getSharedPatientClinicIds(apptClinicId);
+
   const [schedule, pendingFollowup] = await Promise.all([
-    loadSchedule(state.clinicId),
-    findPendingForPatient(state.clinicId, state.appointment.patientId)
+    loadSchedule(apptClinicId),
+    findPendingForPatient(state.sharedClinicIds, state.appointment.patientId)
   ]);
   state.schedule = schedule;
   state.pendingFollowup = pendingFollowup;
@@ -93,6 +98,11 @@ function renderHeader() {
   const nameLink = $('#appt-patient');
   if (nameLink && a.patientId) {
     nameLink.href = `/patient?id=${encodeURIComponent(a.patientId)}`;
+  }
+
+  const clinicEl = $('#appt-clinic');
+  if (clinicEl && state.sharedClinicIds.length > 1) {
+    clinicEl.outerHTML = `<span id="appt-clinic">${clinicBadgeHtml(a.clinicId || state.clinicId, { compact: true })}</span>`;
   }
 
   const statusEl = $('#appt-status');
@@ -461,6 +471,7 @@ async function populateEditSlots() {
     slots.map((slot) =>
       checkSlotOccupancy({
         clinicId: state.clinicId,
+        clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
         excludeApptId: appt.id
@@ -473,8 +484,11 @@ async function populateEditSlots() {
   slotSelect.innerHTML = slots.map((s, i) => {
     const occ = occupancies[i];
     const isOriginal = s === appt.slot && pickedDate === appt.date;
+    const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+      ? ` · ${clinicCode(occ.conflict.clinicId)}`
+      : '';
     const label = occ.count > 0
-      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'})`
+      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'}${conflictClinic})`
       : `${fmtSlot(s)} — Free`;
     return `<option value="${esc(s)}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
   }).join('');
@@ -525,13 +539,19 @@ async function handleEditSave() {
     try {
       const occ = await checkSlotOccupancy({
         clinicId: state.clinicId,
+        clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot: pickedSlot,
-        excludeApptId: appt.id
+        excludeApptId: appt.id,
+        durationSlots: Number($('#ea-duration')?.value || 1),
+        bypassCache: true
       });
 
       if (occ.count > 0) {
-        const who = occ.conflict?.patientName || 'another patient';
+        const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+          ? ` (${clinicCode(occ.conflict.clinicId)})`
+          : '';
+        const who = (occ.conflict?.patientName || 'another patient') + conflictClinic;
         const proceed = confirm(
           `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Save anyway?`
         );
@@ -562,7 +582,7 @@ async function handleEditSave() {
       durationSlots: Number($('#ea-duration')?.value || 1)
     };
 
-    await updateAppointment(appt.id, changes);
+    await updateAppointment(appt.id, changes, state.clinicId);
 
     try { invalidateOccupancy(state.clinicId, appt.date); } catch {}
     if (dateChanged) {
@@ -608,7 +628,8 @@ function wireEditModal() {
 
     timer = setTimeout(async () => {
       try {
-        const matches = await searchByName(state.clinicId, q, 8);
+        const matches = await searchByName(state.sharedClinicIds, q, 8);
+        const showBadge = state.sharedClinicIds.length > 1;
         if (!resultsEl) return;
         if (matches.length === 0) {
           resultsEl.innerHTML = `<div class="px-3 py-2 text-[12px] text-ink-faint">No matches.</div>`;
@@ -617,7 +638,10 @@ function wireEditModal() {
         }
         resultsEl.innerHTML = matches.map((p) => `
           <div data-pid="${esc(p.id)}" data-pname="${esc(p.name)}" data-pphone="${esc(p.phone || '')}" class="px-3 py-2 hover:bg-surface-hover cursor-pointer border-b border-hairline last:border-0">
-            <div class="text-[13px] font-bold text-ink">${esc(p.name)}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-[13px] font-bold text-ink truncate">${esc(p.name)}</div>
+              ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             ${p.phone ? `<div class="text-[11px] text-ink-mute">${esc(p.phone)}</div>` : ''}
           </div>`).join('');
         resultsEl.classList.remove('hidden');
@@ -692,7 +716,7 @@ async function doFollowupSave() {
   state.saving = true;
   let markedSeen = false;
   try {
-    await updateStatus(state.appointment.id, 'seen', '');
+    await updateStatus(state.appointment.id, 'seen', '', state.clinicId);
     markedSeen = true;
 
     if (dueDate) {
@@ -700,7 +724,8 @@ async function doFollowupSave() {
         await supersede(
           state.pendingFollowup.id,
           `Visited early on ${state.appointment.date}`,
-          dueDate
+          dueDate,
+          state.pendingFollowup.clinicId || state.clinicId
         );
       }
       await createFromVisit(state.appointment, days, dueDate, {
@@ -739,6 +764,7 @@ async function populateRescheduleSlots() {
     slots.map((slot) =>
       checkSlotOccupancy({
         clinicId: state.clinicId,
+        clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
         excludeApptId: appt.id
@@ -751,8 +777,11 @@ async function populateRescheduleSlots() {
   slotSelect.innerHTML = slots.map((s, i) => {
     const occ = occupancies[i];
     const isOriginal = s === appt.slot && pickedDate === appt.date;
+    const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+      ? ` · ${clinicCode(occ.conflict.clinicId)}`
+      : '';
     const label = occ.count > 0
-      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'})`
+      ? `${fmtSlot(s)} — Booked (${occ.conflict?.patientName || 'another'}${conflictClinic})`
       : `${fmtSlot(s)} — Free`;
     return `<option value="${esc(s)}" ${isOriginal ? 'selected' : ''}>${esc(label)}</option>`;
   }).join('');
@@ -768,13 +797,19 @@ async function doRescheduleSave() {
   try {
     const occ = await checkSlotOccupancy({
       clinicId: state.clinicId,
+      clinicIds: state.sharedClinicIds,
       dateISO: newDate,
       slot: newSlot,
-      excludeApptId: state.appointment.id
+      excludeApptId: state.appointment.id,
+      durationSlots: state.appointment.durationSlots || 1,
+      bypassCache: true
     });
 
     if (occ.count > 0) {
-      const who = occ.conflict?.patientName || 'another patient';
+      const conflictClinic = state.sharedClinicIds.length > 1 && occ.conflict?.clinicId
+        ? ` (${clinicCode(occ.conflict.clinicId)})`
+        : '';
+      const who = (occ.conflict?.patientName || 'another patient') + conflictClinic;
 
       if (occ.conflict?.isDurationConflict) {
         const proceed = confirm(
@@ -789,7 +824,7 @@ async function doRescheduleSave() {
       }
     }
 
-    await rescheduleAppt(state.appointment.id, newDate, newSlot);
+    await rescheduleAppt(state.appointment.id, newDate, newSlot, state.clinicId);
     invalidateOccupancy(state.clinicId, state.appointment.date);
     invalidateOccupancy(state.clinicId, newDate);
     showToast('Appointment moved', 'success');
@@ -822,7 +857,7 @@ async function doCancel(reason) {
   state.saving = true;
   let cancelled = false;
   try {
-    await updateStatus(state.appointment.id, 'cancelled', reason);
+    await updateStatus(state.appointment.id, 'cancelled', reason, state.clinicId);
     cancelled = true;
     invalidateOccupancy(state.clinicId, state.appointment.date);
 
@@ -852,7 +887,7 @@ async function doReopen() {
   if (state.saving) return;
   state.saving = true;
   try {
-    await updateStatus(state.appointment.id, 'booked', '');
+    await updateStatus(state.appointment.id, 'booked', '', state.clinicId);
     invalidateOccupancy(state.clinicId, state.appointment.date);
     showToast('Restored', 'success');
     setTimeout(() => history.back(), 400);
@@ -873,10 +908,12 @@ async function doDelete() {
   state.saving = true;
   try {
     const apptDate = state.appointment.date;
-    await softDelete(state.appointment.id);
+    await softDelete(state.appointment.id, state.clinicId);
     invalidateOccupancy(state.clinicId, apptDate);
     showToast('Appointment deleted', 'success');
-    location.href = `/day?date=${encodeURIComponent(apptDate || todayISO())}`;
+    const backParams = new URLSearchParams({ date: apptDate || todayISO() });
+    if (state.sharedClinicIds.length > 1) backParams.set('clinic', state.clinicId);
+    location.href = `/day?${backParams.toString()}`;
   } catch (err) {
     console.error(err);
     showToast('Could not delete appointment', 'error');

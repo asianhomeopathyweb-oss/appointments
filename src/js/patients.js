@@ -5,9 +5,8 @@
 // Appointments creates and edits patients; BillBook also reads
 // and edits them. Appointments never deletes.
 //
-// Search approach: fetch all patients for the clinic, filter
-// in JavaScript. Avoids composite indexes and works even if
-// older documents lack name_lower or deleted.
+// Search approach: fetch patients per clinicId in parallel,
+// merge/dedupe, and filter in JavaScript (avoids composite indexes).
 // ============================================================
 
 import {
@@ -27,8 +26,6 @@ import { me } from './lib/auth-guards.js';
 import { writeAudit } from './lib/activity-log.js';
 import { normalizeCourierAddressList } from './lib/courier-addresses.js';
 
-const FETCH_LIMIT = 500;
-
 // Helper to force Title Case
 function toTitleCase(str) {
   if (!str) return '';
@@ -38,25 +35,43 @@ function toTitleCase(str) {
     .replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
 
-async function fetchAll(clinicId) {
-  const q = query(
-    collection(db, 'patients'),
-    where('clinicId', '==', clinicId)
-  );
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((x) => x.deleted !== true)
-    .slice(0, FETCH_LIMIT);
+function normalizeClinicIds(clinicIdOrIds) {
+  const arr = Array.isArray(clinicIdOrIds) ? clinicIdOrIds : [clinicIdOrIds];
+  return [...new Set(arr.filter(Boolean))];
 }
 
 /**
-- Search patients by name prefix (case-insensitive).
+ * Fetch all non-deleted patients across one or more clinicIds in parallel.
  */
-export async function searchByName(clinicId, prefix, max = 20) {
+export async function fetchAll(clinicIdOrIds) {
+  const clinicIds = normalizeClinicIds(clinicIdOrIds);
+  if (clinicIds.length === 0) return [];
+
+  const snaps = await Promise.all(
+    clinicIds.map((cid) =>
+      getDocs(query(collection(db, 'patients'), where('clinicId', '==', cid)))
+    )
+  );
+
+  const byId = new Map();
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      if (byId.has(d.id)) continue;
+      const data = d.data();
+      if (data.deleted === true) continue;
+      byId.set(d.id, { id: d.id, ...data });
+    }
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Search patients by name prefix (case-insensitive) across one or more clinics.
+ */
+export async function searchByName(clinicIdOrIds, prefix, max = 20) {
   const p = (prefix || '').trim().toLowerCase();
   if (!p) return [];
-  const all = await fetchAll(clinicId);
+  const all = await fetchAll(clinicIdOrIds);
   return all
     .filter((x) => {
       const n = (x.name_lower || x.name || '').toLowerCase();
@@ -66,12 +81,12 @@ export async function searchByName(clinicId, prefix, max = 20) {
 }
 
 /**
-- Search patients by exact phone number.
+ * Search patients by exact phone number across one or more clinics.
  */
-export async function searchByPhone(clinicId, phone) {
+export async function searchByPhone(clinicIdOrIds, phone) {
   const p = (phone || '').trim();
   if (!p) return [];
-  const all = await fetchAll(clinicId);
+  const all = await fetchAll(clinicIdOrIds);
   return all
     .filter((x) => (x.phone || '').trim() === p)
     .slice(0, 10);
@@ -84,15 +99,15 @@ export async function get(id) {
   return { id: snap.id, ...snap.data() };
 }
 
-/** Check for an exact lowercased-name match in the clinic. */
-export async function findExact(clinicId, nameLower) {
-  const all = await fetchAll(clinicId);
-  const match = all.find((x) => (x.name_lower || '').toLowerCase() === nameLower);
+/** Check for an exact lowercased-name match across one or more clinics. */
+export async function findExact(clinicIdOrIds, nameLower) {
+  const all = await fetchAll(clinicIdOrIds);
+  const match = all.find((x) => (x.name_lower || x.name || '').toLowerCase() === nameLower);
   return match || null;
 }
 
 /**
-- Create a new patient.
+ * Create a new patient.
  */
 export async function create({
   clinicId,
@@ -126,17 +141,19 @@ export async function create({
     courierAddresses: normalizeCourierAddressList(courierAddresses),
     created_at: serverTimestamp(),
     createdBy: m.uid,
+    createdByEmail: m.email || '',
+    createdByName: m.name || '',
     created_via: 'appointments',
     deleted: false
   };
 
   const ref = await addDoc(collection(db, 'patients'), record);
-  try { await writeAudit('patient_created', ref.id); } catch {}
+  try { await writeAudit('patient_created', ref.id, clinicId); } catch {}
   return ref.id;
 }
 
 /**
-- Update an existing patient.
+ * Update an existing patient.
  */
 export async function updatePatient(id, changes) {
   if (!id) throw new Error('updatePatient: id required');
@@ -183,6 +200,8 @@ export async function updatePatient(id, changes) {
   // Stamp the update
   patch.updated_at = serverTimestamp();
   patch.updatedBy = m.uid;
+  patch.updatedByEmail = m.email || '';
+  patch.updatedByName = m.name || '';
   patch.updated_via = 'appointments';
 
   await updateDoc(doc(db, 'patients', id), patch);
@@ -197,7 +216,7 @@ export async function updatePatient(id, changes) {
 }
 
 /**
-- Sync updated name/phone to appointments, followUps, and calls
+ * Sync updated name/phone to appointments, followUps, and calls
  */
 async function syncPatientDetails(patientId, newName, newPhone) {
   const collections = ['appointments', 'followUps', 'calls'];
@@ -242,8 +261,8 @@ async function syncPatientDetails(patientId, newName, newPhone) {
 // ============================================================
 
 /**
-- Check if a patient has any references in other collections.
-- Used to block deletion if the patient has history.
+ * Check if a patient has any references in other collections.
+ * Used to block deletion if the patient has history.
  */
 export async function checkPatientReferences(patientId) {
   if (!patientId) return { hasReferences: false, count: 0 };
@@ -269,7 +288,7 @@ export async function checkPatientReferences(patientId) {
 }
 
 /**
-- Soft delete a patient. Only allowed if they have no references.
+ * Soft delete a patient. Only allowed if they have no references.
  */
 export async function deletePatient(patientId) {
   if (!patientId) throw new Error('deletePatient: id required');
@@ -291,10 +310,10 @@ export async function deletePatient(patientId) {
 }
 
 /**
-- Merge two patients.
-- @param {string} keepId - The ID of the patient we are keeping.
-- @param {string} absorbId - The ID of the duplicate patient to absorb.
-- @param {object} keepData - The full data object of the patient we are keeping.
+ * Merge two patients.
+ * @param {string} keepId - The ID of the patient we are keeping.
+ * @param {string} absorbId - The ID of the duplicate patient to absorb.
+ * @param {object} keepData - The full data object of the patient we are keeping.
  */
 export async function mergePatients(keepId, absorbId, keepData) {
   if (!keepId || !absorbId) throw new Error('mergePatients: both IDs required');
@@ -340,12 +359,14 @@ export async function mergePatients(keepId, absorbId, keepData) {
   batch.update(keepRef, {
     updated_at: serverTimestamp(),
     updatedBy: m.uid,
+    updatedByEmail: m.email || '',
+    updatedByName: m.name || '',
     updated_via: 'merge'
   });
 
   // Commit everything in one transaction
   await batch.commit();
 
-  try { await writeAudit('patient_merged', keepId); } catch {}
+  try { await writeAudit('patient_merged', keepId, keepData?.clinicId || null); } catch {}
   return true;
 }

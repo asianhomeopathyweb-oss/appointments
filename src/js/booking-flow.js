@@ -3,9 +3,16 @@
 // ============================================================
 
 import { me } from './lib/auth-guards.js';
-import { getActiveClinicId, getActiveClinic } from './lib/clinic-context.js';
+import {
+  getActiveClinicId,
+  getClinic,
+  getSharedPatientClinicIds,
+  clinicName,
+  clinicCode,
+  clinicBadgeHtml
+} from './lib/clinic-context.js';
 import { searchByName, searchByPhone, create as createPatient, get as getPatient } from './patients.js';
-import { create as createAppointment, listForDay, listForPatient } from './appointments.js';
+import { create as createAppointment, subscribeForDay, listForPatient } from './appointments.js';
 import { markBooked } from './followups.js';
 import { slotsForType, fitsInGrid, checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { generateSlots, isDayOpen } from './slot-grid.js';
@@ -20,12 +27,15 @@ const $ = (sel) => document.querySelector(sel);
 
 const state = {
   clinicId: null,
+  sharedClinicIds: [],
   clinic: null,
   schedule: null,
   dateISO: todayISO(),
   slot: null,
   slots: [],
+  dayAppointments: [],
   existingBySlot: {},
+  slotsUnsubscribe: null,
   patient: null,
   followupId: null,
   type: 'followup',
@@ -45,28 +55,30 @@ export async function startBookingFlow() {
   const m = me();
   if (!m) return;
 
-  state.clinicId = getActiveClinicId();
-  if (!state.clinicId) return;
+  const activeId = getActiveClinicId();
+  if (!activeId) return;
 
-  state.clinic = await getActiveClinic();
-  state.schedule = await loadSchedule(state.clinicId);
+  state.sharedClinicIds = getSharedPatientClinicIds(activeId);
+  state.clinicId = activeId;
 
   await readQueryParams();
+
+  state.clinic = await getClinic(state.clinicId);
+  state.schedule = await loadSchedule(state.clinicId);
+
+  renderClinicSelector();
   wireEvents();
   renderDateStrip();
 
   $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
 
-  await refreshExisting();
+  subscribeExisting();
 
-  if (state.slot) {
-    await evaluateSlotConflict(state.slot);
-  }
-
-  renderSlotGrid();
-  renderSameFamilyGuard();
-  renderSummary();
-  updateToggles();
+  window.addEventListener('beforeunload', () => {
+    if (state.slotsUnsubscribe) {
+      try { state.slotsUnsubscribe(); } catch {}
+    }
+  });
 }
 
 async function loadSchedule(clinicId) {
@@ -83,7 +95,14 @@ async function readQueryParams() {
   const s = p.get('slot');
   const pid = p.get('patientId');
   const fuid = p.get('followupId');
-  if (d) state.dateISO = d;
+  const cid = p.get('clinicId') || p.get('clinic');
+  if (cid && state.sharedClinicIds.includes(cid)) {
+    state.clinicId = cid;
+  }
+  if (d) {
+    state.dateISO = d;
+    state.weekStart = d;
+  }
   if (s) state.slot = s;
   if (fuid) state.followupId = fuid;
   if (pid) {
@@ -94,11 +113,95 @@ async function readQueryParams() {
   }
 }
 
+function renderClinicSelector() {
+  const wrap = $('#book-clinic-wrap');
+  const optionsEl = $('#book-clinic-options');
+  const summaryRow = $('#summary-clinic-row');
+  const slotsClinic = $('#book-slots-clinic');
+  const mobileClinic = $('#mobile-summary-clinic');
+
+  const isMulti = state.sharedClinicIds.length > 1;
+
+  if (wrap && optionsEl) {
+    if (!isMulti) {
+      wrap.classList.add('hidden');
+    } else {
+      wrap.classList.remove('hidden');
+      const colsCls = state.sharedClinicIds.length === 2
+        ? 'grid-cols-2'
+        : state.sharedClinicIds.length === 3
+          ? 'grid-cols-3'
+          : 'grid-cols-2';
+      optionsEl.className = `grid ${colsCls} gap-2`;
+      optionsEl.innerHTML = state.sharedClinicIds.map((cid) => {
+        const active = cid === state.clinicId;
+        const cls = active
+          ? 'h-9 px-2.5 rounded-lg text-[12px] font-bold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5'
+          : 'h-9 px-2.5 rounded-lg text-[12px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer flex items-center justify-center gap-1.5';
+        return `<button type="button" data-book-clinic="${esc(cid)}" class="${cls}"><span>${esc(clinicCode(cid))}</span><span class="opacity-80 font-medium hidden sm:inline">· ${esc(clinicName(cid))}</span></button>`;
+      }).join('');
+    }
+  }
+
+  if (summaryRow) {
+    summaryRow.classList.toggle('hidden', !isMulti);
+  }
+  if (slotsClinic) {
+    if (isMulti) {
+      const code = clinicCode(state.clinicId);
+      const cls = code === 'DWR'
+        ? 'bg-teal-50 text-teal-800 border-teal-200'
+        : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+      slotsClinic.className = `text-[10.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${cls}`;
+      slotsClinic.textContent = `${code} · ${clinicName(state.clinicId)}`;
+      slotsClinic.classList.remove('hidden');
+    } else {
+      slotsClinic.classList.add('hidden');
+    }
+  }
+  if (mobileClinic) {
+    if (isMulti) {
+      mobileClinic.innerHTML = clinicBadgeHtml(state.clinicId, { compact: true });
+      mobileClinic.classList.remove('hidden');
+    } else {
+      mobileClinic.classList.add('hidden');
+    }
+  }
+}
+
+async function switchBookingClinic(nextClinicId) {
+  if (!nextClinicId || nextClinicId === state.clinicId) return;
+  if (!state.sharedClinicIds.includes(nextClinicId)) return;
+
+  state.clinicId = nextClinicId;
+  state.slot = null;
+  state.slotConflict = null;
+  state.sameFamilyConfirmed = false;
+
+  renderClinicSelector();
+  renderSummary();
+
+  $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
+
+  const [clinicMeta, schedule] = await Promise.all([
+    getClinic(state.clinicId),
+    loadSchedule(state.clinicId)
+  ]);
+  state.clinic = clinicMeta;
+  state.schedule = schedule;
+
+  rebuildExistingBySlot();
+  renderSlotGrid();
+  renderSameFamilyGuard();
+  renderSummary();
+}
+
 async function selectPatient(patient) {
   state.patient = {
     id: patient.id,
     name: toTitleCase(patient.name),
-    phone: patient.phone || ''
+    phone: patient.phone || '',
+    clinicId: patient.clinicId || ''
   };
 
   const searchWrap = $('#patient-search-wrap');
@@ -115,18 +218,23 @@ async function selectPatient(patient) {
   if (results) results.innerHTML = '';
 
   try {
-    const history = await listForPatient(state.clinicId, patient.id);
+    // Check visit history across all shared twin clinics (e.g. ah-ubl + ah-dwr)
+    const history = await listForPatient(state.sharedClinicIds, patient.id);
+    const activeHistory = (history || []).filter((a) => a.status !== 'cancelled');
 
-    if (history && history.length > 0) {
+    if (activeHistory.length > 0) {
       state.type = 'followup';
-      state.mode = history[0].mode || 'visit';
+      state.mode = activeHistory[0].mode || 'visit';
 
-      const last = history[0];
+      const last = activeHistory[0];
       const lastDate = fmtDate(last.date);
       const lastType = last.type === 'new' ? 'New' : 'Follow-up';
+      const originSuffix = state.sharedClinicIds.length > 1 && last.clinicId
+        ? ` · ${clinicCode(last.clinicId)}`
+        : '';
       const ctxEl = $('#patient-last-visit');
       if (ctxEl) {
-        ctxEl.textContent = `Last visited: ${lastDate} · ${lastType}`;
+        ctxEl.textContent = `Last visited: ${lastDate} · ${lastType}${originSuffix}`;
         ctxEl.classList.remove('hidden');
       }
     } else {
@@ -149,7 +257,7 @@ async function selectPatient(patient) {
   renderSummary();
 }
 
-async function evaluateSlotConflict(slot) {
+async function evaluateSlotConflict(slot, { bypassCache = false } = {}) {
   state.sameFamilyConfirmed = false;
   const cb = $('#same-family-checkbox');
   if (cb) cb.checked = false;
@@ -164,9 +272,11 @@ async function evaluateSlotConflict(slot) {
   try {
     occ = await checkSlotOccupancy({
       clinicId: state.clinicId,
+      clinicIds: state.sharedClinicIds,
       dateISO: state.dateISO,
       slot,
-      durationSlots: duration
+      durationSlots: duration,
+      bypassCache
     });
   } catch {}
 
@@ -176,6 +286,14 @@ async function evaluateSlotConflict(slot) {
 
 function isMultiSlotBlockConflict(conflict) {
   return Boolean(conflict && (conflict.isDurationConflict || (Number(conflict.durationSlots) || 1) > 1));
+}
+
+function formatConflictName(conflict) {
+  const name = conflict?.patientName || 'another patient';
+  if (state.sharedClinicIds.length > 1 && conflict?.clinicId) {
+    return `${name} (${clinicCode(conflict.clinicId)})`;
+  }
+  return name;
 }
 
 function renderSameFamilyGuard() {
@@ -190,9 +308,10 @@ function renderSameFamilyGuard() {
   if (warnBadge) {
     warnBadge.hidden = !conflict;
     if (conflict) {
+      const who = formatConflictName(conflict);
       warnBadge.textContent = isBlock
-        ? `Inside ${conflict.slotRangeLabel || 'multi-slot'} (${conflict.patientName})`
-        : `Slot has existing booking (${conflict.patientName})`;
+        ? `Inside ${conflict.slotRangeLabel || 'multi-slot'} (${who})`
+        : `Slot has existing booking (${who})`;
     }
   }
 
@@ -207,7 +326,7 @@ function renderSameFamilyGuard() {
 
   wrap.classList.remove('hidden');
   if (textEl) {
-    textEl.textContent = `This slot overlaps ${conflict.slotRangeLabel || 'a multi-slot booking'} for ${conflict.patientName}. Confirm only if this is a same-family booking.`;
+    textEl.textContent = `This slot overlaps ${conflict.slotRangeLabel || 'a multi-slot booking'} for ${formatConflictName(conflict)}. Confirm only if this is a same-family booking.`;
   }
   if (cb) cb.checked = state.sameFamilyConfirmed;
 }
@@ -251,8 +370,7 @@ function renderDateStrip() {
       renderDateStrip();
 
       $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
-      await refreshExisting();
-      renderSlotGrid();
+      subscribeExisting();
       renderSameFamilyGuard();
       renderSummary();
     });
@@ -269,11 +387,11 @@ function renderSlotGrid() {
   if (!root) return;
 
   if (!state.schedule) {
-    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">No schedule set up.</div>`;
+    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">No schedule set up for ${esc(clinicName(state.clinicId))}.</div>`;
     return;
   }
   if (!isDayOpen(state.schedule, state.dateISO)) {
-    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Clinic is closed.</div>`;
+    root.innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">${esc(clinicName(state.clinicId))} is closed on this day.</div>`;
     return;
   }
 
@@ -306,10 +424,10 @@ function renderSlotGrid() {
   root.querySelectorAll('[data-slot]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const slot = btn.getAttribute('data-slot');
-      const occ = await evaluateSlotConflict(slot) || { count: 0, conflict: null };
+      const occ = await evaluateSlotConflict(slot, { bypassCache: true }) || { count: 0, conflict: null };
 
       if (occ.count > 0 && !isMultiSlotBlockConflict(occ.conflict)) {
-        const who = occ.conflict?.patientName || 'another patient';
+        const who = formatConflictName(occ.conflict);
         const proceed = confirm(
           `This time conflicts with ${who}. Are you booking a family member or overbooking? Click OK to force.`
         );
@@ -329,12 +447,14 @@ function renderSlotGrid() {
 }
 
 function renderSummary() {
+  const cDesktop = $('#summary-clinic');
   const pDesktop = $('#summary-patient');
   const dDesktop = $('#summary-date');
   const sDesktop = $('#summary-slot');
   const pMobile = $('#mobile-summary-patient');
   const sMobile = $('#mobile-summary-slot');
 
+  if (cDesktop) cDesktop.textContent = `${clinicCode(state.clinicId)} · ${clinicName(state.clinicId)}`;
   if (pDesktop) pDesktop.textContent = state.patient ? state.patient.name : '—';
   if (dDesktop) dDesktop.textContent = fmtDate(state.dateISO);
   if (sDesktop) sDesktop.textContent = state.slot ? fmtSlot(state.slot) : '—';
@@ -354,30 +474,55 @@ function renderSummary() {
   if (saveMobile) { saveMobile.disabled = !ready; saveMobile.textContent = label; }
 }
 
-async function refreshExisting() {
-  try {
-    const rows = await listForDay(state.clinicId, state.dateISO);
-    const g = {};
-    const slots = generateSlots(state.schedule);
+function rebuildExistingBySlot() {
+  const g = {};
+  const slots = generateSlots(state.schedule);
 
-    for (const r of rows) {
-      if (r.status === 'cancelled') continue;
+  for (const r of state.dayAppointments || []) {
+    if (r.status === 'cancelled') continue;
 
-      const duration = r.durationSlots || 1;
-      const startIndex = slots.indexOf(r.slot);
+    const duration = r.durationSlots || 1;
+    const startIndex = slots.indexOf(r.slot);
 
-      if (startIndex !== -1) {
-        for (let i = 0; i < duration; i++) {
-          if (slots[startIndex + i]) {
-            g[slots[startIndex + i]] = (g[slots[startIndex + i]] || 0) + 1;
-          }
+    if (startIndex !== -1) {
+      for (let i = 0; i < duration; i++) {
+        if (slots[startIndex + i]) {
+          g[slots[startIndex + i]] = (g[slots[startIndex + i]] || 0) + 1;
         }
       }
     }
-    state.existingBySlot = g;
-  } catch (err) {
-    state.existingBySlot = {};
   }
+  state.existingBySlot = g;
+}
+
+function subscribeExisting() {
+  if (state.slotsUnsubscribe) {
+    try { state.slotsUnsubscribe(); } catch {}
+    state.slotsUnsubscribe = null;
+  }
+
+  state.slotsUnsubscribe = subscribeForDay(
+    state.sharedClinicIds,
+    state.dateISO,
+    async (rows) => {
+      state.dayAppointments = rows || [];
+      invalidateOccupancy(state.sharedClinicIds, state.dateISO);
+      rebuildExistingBySlot();
+      if (state.slot) {
+        await evaluateSlotConflict(state.slot);
+      }
+      renderSlotGrid();
+      renderSameFamilyGuard();
+      renderSummary();
+      updateToggles();
+    },
+    (err) => {
+      console.error('[booking-flow] slots subscription failed:', err);
+      state.dayAppointments = [];
+      state.existingBySlot = {};
+      renderSlotGrid();
+    }
+  );
 }
 
 function wireEvents() {
@@ -387,6 +532,12 @@ function wireEvents() {
   const cancelBtn = $('#book-cancel');
   const clearBtn = $('#patient-clear');
   const familyCb = $('#same-family-checkbox');
+
+  $('#book-clinic-options')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-book-clinic]');
+    if (!btn) return;
+    switchBookingClinic(btn.getAttribute('data-book-clinic'));
+  });
 
   if (familyCb) {
     familyCb.addEventListener('change', (e) => {
@@ -411,8 +562,7 @@ function wireEvents() {
         state.sameFamilyConfirmed = false;
         renderDateStrip();
         $('#book-slots').innerHTML = `<div class="p-4 text-center text-[13px] text-ink-mute">Loading slots...</div>`;
-        await refreshExisting();
-        renderSlotGrid();
+        subscribeExisting();
         renderSameFamilyGuard();
         renderSummary();
       }
@@ -457,7 +607,8 @@ function wireEvents() {
       const patient = {
         id: row.getAttribute('data-patient-id'),
         name: row.getAttribute('data-patient-name'),
-        phone: row.getAttribute('data-patient-phone')
+        phone: row.getAttribute('data-patient-phone'),
+        clinicId: row.getAttribute('data-patient-clinic') || ''
       };
       selectPatient(patient);
     });
@@ -548,18 +699,24 @@ function updateToggles() {
 async function runSearch(q) {
   const results = $('#patient-results');
   if (!results) return;
+  const showClinicBadge = state.sharedClinicIds.length > 1;
   try {
-    const byName = await searchByName(state.clinicId, q, 10);
-    const byPhone = /^[0-9+ -]{4,}$/.test(q) ? await searchByPhone(state.clinicId, q) : [];
+    const [byName, byPhone] = await Promise.all([
+      searchByName(state.sharedClinicIds, q, 10),
+      /^[0-9+ -]{4,}$/.test(q) ? searchByPhone(state.sharedClinicIds, q) : Promise.resolve([])
+    ]);
     const merged = mergeUnique(byName, byPhone);
     if (merged.length === 0) {
       results.innerHTML = `<div class="px-3 py-3 text-[13px] text-ink-faint">No matches</div>`;
       return;
     }
     results.innerHTML = merged.map((p) => `
-      <div data-patient-id="${p.id}" data-patient-name="${esc(p.name)}" data-patient-phone="${esc(p.phone || '')}"
+      <div data-patient-id="${esc(p.id)}" data-patient-name="${esc(p.name)}" data-patient-phone="${esc(p.phone || '')}" data-patient-clinic="${esc(p.clinicId || '')}"
         class="px-4 py-3 hover:bg-surface-hover cursor-pointer border-b border-hairline last:border-b-0 transition-colors">
-        <div class="text-[14px] font-bold text-ink">${esc(p.name)}</div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-[14px] font-bold text-ink truncate">${esc(p.name)}</div>
+          ${showClinicBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+        </div>
         ${p.phone ? `<div class="text-[12px] text-ink-mute mt-0.5">${esc(p.phone)}</div>` : ''}
       </div>`).join('');
   } catch (err) {
@@ -592,9 +749,11 @@ async function save() {
   try {
     occ = await checkSlotOccupancy({
       clinicId: state.clinicId,
+      clinicIds: state.sharedClinicIds,
       dateISO: state.dateISO,
       slot: state.slot,
-      durationSlots: duration
+      durationSlots: duration,
+      bypassCache: true
     });
   } catch {
     occ = { count: 0, conflict: null };
@@ -611,7 +770,7 @@ async function save() {
   }
 
   if (occ.count > 0 && !isMultiSlotBlockConflict(occ.conflict)) {
-    const who = occ.conflict?.patientName || 'another patient';
+    const who = formatConflictName(occ.conflict);
     const proceed = confirm(
       `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Book anyway?`
     );
@@ -652,7 +811,8 @@ async function save() {
         await markBooked(
           state.followupId,
           createdId || null,
-          `Booked for ${fmtDate(state.dateISO)} at ${fmtSlot(state.slot)}`
+          `Booked for ${fmtDate(state.dateISO)} at ${fmtSlot(state.slot)}`,
+          state.clinicId
         );
       } catch (fuErr) {
         console.warn('Could not mark follow-up as booked:', fuErr);
@@ -660,8 +820,8 @@ async function save() {
     }
 
     showToast('Appointment booked', 'success');
-    const back = '/day?date=' + state.dateISO;
-    setTimeout(() => { location.replace(back); }, 300);
+    const backParams = new URLSearchParams({ date: state.dateISO });
+    setTimeout(() => { location.replace(`/day?${backParams.toString()}`); }, 300);
   } catch (err) {
     showToast('Could not save appointment', 'error');
     state.saving = false;
@@ -746,13 +906,16 @@ async function saveNewPatientModal() {
     saveBtn.disabled = true;
   }
 
-  // DUPLICATE CHECK
+  // DUPLICATE CHECK across all shared twin clinics
   try {
-    const existingByPhone = await searchByPhone(state.clinicId, phone);
+    const existingByPhone = await searchByPhone(state.sharedClinicIds, phone);
     if (existingByPhone.length > 0) {
       const match = existingByPhone[0];
+      const originLabel = state.sharedClinicIds.length > 1 && match.clinicId
+        ? ` (${clinicCode(match.clinicId)})`
+        : '';
       const proceed = confirm(
-        `A patient with this phone number already exists: ${match.name}. Are you sure you want to create a duplicate?`
+        `A patient with this phone number already exists${originLabel}: ${match.name}. Are you sure you want to create a duplicate?`
       );
       if (!proceed) {
         state.creatingPatient = false;
@@ -761,11 +924,14 @@ async function saveNewPatientModal() {
         return;
       }
     } else {
-      const existingByName = await searchByName(state.clinicId, name, 1);
-      if (existingByName.length > 0 && existingByName[0].name.toLowerCase() === name.toLowerCase()) {
-        const match = existingByName[0];
+      const existingByName = await searchByName(state.sharedClinicIds, name, 5);
+      const exactMatch = existingByName.find((x) => (x.name || '').toLowerCase() === name.toLowerCase());
+      if (exactMatch) {
+        const originLabel = state.sharedClinicIds.length > 1 && exactMatch.clinicId
+          ? ` [${clinicCode(exactMatch.clinicId)}]`
+          : '';
         const proceed = confirm(
-          `A patient with this exact name already exists: ${match.name} (${match.phone || 'No phone'}). Are you sure you want to create a duplicate?`
+          `A patient with this exact name already exists${originLabel}: ${exactMatch.name} (${exactMatch.phone || 'No phone'}). Are you sure you want to create a duplicate?`
         );
         if (!proceed) {
           state.creatingPatient = false;
@@ -804,7 +970,7 @@ async function saveNewPatientModal() {
     showToast('Patient added', 'success');
 
     state.creatingPatient = false;
-    await selectPatient({ id, name, phone });
+    await selectPatient({ id, name, phone, clinicId: state.clinicId });
     closePatientModal();
   } catch (err) {
     showToast('Could not add patient', 'error');

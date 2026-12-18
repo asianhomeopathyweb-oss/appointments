@@ -218,15 +218,14 @@ import AppLayout from '../layouts/AppLayout.astro';
 
   <script>
     import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
-    import { getActiveClinicId } from '../js/lib/clinic-context.js';
-    import { create as createPatient, findExact, mergePatients } from '../js/patients.js';
+    import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml } from '../js/lib/clinic-context.js';
+    import { fetchAll as fetchAllPatients, create as createPatient, findExact, searchByPhone, mergePatients } from '../js/patients.js';
     import { createReferralController, normalizeAgeForSave } from '../js/lib/patient-details.js';
     import { showToast } from '../js/lib/toast.js';
-    import { collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-    import { db } from '../js/lib/firebase-init.js';
 
     const state = {
       clinicId: null,
+      sharedClinicIds: [],
       allPatients: [],
       filtered: [],
       displayedCount: 50,
@@ -280,6 +279,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
       const toRender = state.filtered.slice(0, state.displayedCount);
       const admin = isAdmin();
+      const showBadge = state.sharedClinicIds.length > 1;
 
       root.innerHTML = toRender.map((p) => `
         <div data-pid="${esc(p.id)}"
@@ -290,7 +290,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           </div>
 
           <div class="flex-1 min-w-0">
-            <div class="text-[15px] font-bold text-ink truncate">${esc(p.name)}</div>
+            <div class="flex items-center gap-2">
+              <div class="text-[15px] font-bold text-ink truncate">${esc(p.name)}</div>
+              ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             <div class="text-[13px] text-ink-mute truncate mt-0.5">${esc(p.phone || 'No phone')}</div>
           </div>
 
@@ -336,13 +339,8 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     async function loadAllPatients() {
       try {
-        const q = query(collection(db, 'patients'), where('clinicId', '==', state.clinicId));
-        const snap = await getDocs(q);
-        
-        state.allPatients = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((p) => p.deleted !== true)
-          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        const rows = await fetchAllPatients(state.sharedClinicIds);
+        state.allPatients = rows.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
           
         state.filtered = state.allPatients;
         state.displayedCount = 50;
@@ -469,13 +467,14 @@ import AppLayout from '../layouts/AppLayout.astro';
       const referralData = npReferralCtrl.getReferralPayload();
 
       try {
-        const existing = await findExact(state.clinicId, name.toLowerCase());
+        const byPhone = await searchByPhone(state.sharedClinicIds, phone);
+        const existing = byPhone[0] || await findExact(state.sharedClinicIds, name.toLowerCase());
         if (existing) {
           const proceed = confirm(
-            'A patient named "' + existing.name + '" already exists' +
+            'A patient matching "' + existing.name + '"' +
             (existing.phone ? ' (' + existing.phone + ')' : '') +
-            '.\n\nCreate a new patient with the same name anyway?\n\n' +
-            'Click Cancel to use the existing patient instead.'
+            ' already exists.\n\nCreate a new patient anyway?\n\n' +
+            'Click Cancel to open the existing patient instead.'
           );
           if (!proceed) {
             location.href = `/patient?id=${encodeURIComponent(existing.id)}`;
@@ -641,6 +640,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
+      const showBadge = state.sharedClinicIds.length > 1;
       list.innerHTML = state.mergeCandidates.map((p) => `
         <button type="button" data-absorb-id="${esc(p.id)}"
           class="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-surface-hover transition-colors">
@@ -648,7 +648,10 @@ import AppLayout from '../layouts/AppLayout.astro';
             ${esc((p.name || '?').charAt(0).toUpperCase())}
           </div>
           <div class="flex-1 min-w-0">
-            <div class="text-[13px] font-bold text-ink truncate">${esc(p.name)}</div>
+            <div class="flex items-center gap-2">
+              <div class="text-[13px] font-bold text-ink truncate">${esc(p.name)}</div>
+              ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             <div class="text-[11px] text-ink-mute truncate">${esc(p.phone || 'No phone')}</div>
           </div>
         </button>
@@ -781,6 +784,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     (async () => {
       await requireAuth();
       state.clinicId = getActiveClinicId();
+      state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
       wireSearch();
       wirePagination();
       wireModal();

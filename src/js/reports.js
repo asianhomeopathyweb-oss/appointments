@@ -2,8 +2,8 @@
 // Reports Data & Analytics Controller
 // ============================================================
 
-import { getActiveClinicId } from './lib/clinic-context.js';
-import { getCachedClinicCollection } from './lib/clinic-cache.js';
+import { getActiveClinicId, getSharedPatientClinicIds } from './lib/clinic-context.js';
+import { getCachedClinicCollection, getCachedClinicCollections } from './lib/clinic-cache.js';
 import { wireDateFilter } from './lib/date-filter.js';
 
 function isActiveRecord(rec) {
@@ -25,9 +25,10 @@ export async function fetchReportData(startISO, endISO, { forceRefresh = false }
     throw new Error('No active clinic selected.');
   }
 
+  const sharedPatientClinicIds = getSharedPatientClinicIds(clinicId);
   const [rawAppts, rawPatients] = await Promise.all([
     getCachedClinicCollection('appointments', { forceRefresh }),
-    getCachedClinicCollection('patients', { forceRefresh })
+    getCachedClinicCollections(sharedPatientClinicIds, 'patients', { forceRefresh })
   ]);
 
   const patientsById = new Map();

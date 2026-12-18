@@ -2,7 +2,8 @@
 // Shared Patient Details & Referral Helpers
 // ============================================================
 
-import { searchByName, searchByPhone } from '../patients.js';
+import { fetchAll as fetchAllPatients, searchByName, searchByPhone } from '../patients.js';
+import { getSharedPatientClinicIds, clinicBadgeHtml } from './clinic-context.js';
 import { esc } from './format.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -35,14 +36,6 @@ function mergeUniquePatients(a, b) {
 
 /**
  * Creates a controller bound to a patient modal prefix (e.g. 'np' or 'ep').
- * Expected elements for prefix `p`:
- * - `#${p}-referral`
- * - `#${p}-referrer-wrap`
- * - `#${p}-referrer-search`
- * - `#${p}-referrer-results`
- * - `#${p}-referrer-selected`
- * - `#${p}-referrer-label`
- * - `#${p}-referrer-clear`
  */
 export function createReferralController(prefix, { getClinicId, getExcludePatientId = () => null } = {}) {
   let selectedReferrer = null;
@@ -116,6 +109,9 @@ export function createReferralController(prefix, { getClinicId, getExcludePatien
     const clinicId = typeof getClinicId === 'function' ? getClinicId() : null;
     if (!clinicId) return;
 
+    const sharedClinicIds = getSharedPatientClinicIds(clinicId);
+    const showClinicBadge = sharedClinicIds.length > 1;
+
     const queryText = (q || '').trim();
     if (!allowEmpty && queryText.length < 2) {
       resultsEl.innerHTML = '';
@@ -127,11 +123,14 @@ export function createReferralController(prefix, { getClinicId, getExcludePatien
     try {
       let merged = [];
       if (queryText.length >= 2) {
-        const byName = await searchByName(clinicId, queryText, 8);
-        const byPhone = /^[0-9+ -]{4,}$/.test(queryText) ? await searchByPhone(clinicId, queryText) : [];
+        const [byName, byPhone] = await Promise.all([
+          searchByName(sharedClinicIds, queryText, 8),
+          /^[0-9+ -]{4,}$/.test(queryText) ? searchByPhone(sharedClinicIds, queryText) : Promise.resolve([])
+        ]);
         merged = mergeUniquePatients(byName, byPhone);
       } else {
-        merged = await searchByName(clinicId, '', 8);
+        const all = await fetchAllPatients(sharedClinicIds);
+        merged = all.slice(0, 8);
       }
 
       const filtered = merged.filter((p) => p.id !== excludeId);
@@ -146,7 +145,10 @@ export function createReferralController(prefix, { getClinicId, getExcludePatien
           (p) => `
           <div data-ref-id="${esc(p.id)}" data-ref-name="${esc(p.name || '')}" data-ref-phone="${esc(p.phone || '')}"
             class="px-3 py-2.5 hover:bg-surface-hover cursor-pointer transition-colors">
-            <div class="text-[13px] font-bold text-ink">${esc(p.name || '')}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-[13px] font-bold text-ink truncate">${esc(p.name || '')}</div>
+              ${showClinicBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             ${p.phone ? `<div class="text-[11.5px] text-ink-mute">${esc(p.phone)}</div>` : ''}
           </div>`
         )

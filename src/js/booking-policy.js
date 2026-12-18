@@ -69,11 +69,16 @@ function _cacheKey(clinicId, dateISO) {
   return `${clinicId}|${dateISO}`;
 }
 
-async function _loadDay(clinicId, dateISO) {
+function normalizeClinicIds(clinicIdOrIds) {
+  const arr = Array.isArray(clinicIdOrIds) ? clinicIdOrIds : [clinicIdOrIds];
+  return [...new Set(arr.filter(Boolean))];
+}
+
+async function _loadDay(clinicId, dateISO, bypassCache = false) {
   const key = _cacheKey(clinicId, dateISO);
   const hit = _cache.get(key);
   const now = Date.now();
-  if (hit && now - hit.at < 30_000) return hit.rows;
+  if (!bypassCache && hit && now - hit.at < 30_000) return hit.rows;
 
   // SAFE: only query by clinicId (single field), then filter by
   // date and deleted in JavaScript. This avoids composite indexes.
@@ -89,8 +94,23 @@ async function _loadDay(clinicId, dateISO) {
   return rows;
 }
 
-export function invalidateOccupancy(clinicId, dateISO) {
-  _cache.delete(_cacheKey(clinicId, dateISO));
+async function _loadDayMulti(clinicIds, dateISO, bypassCache = false) {
+  const lists = await Promise.all(
+    clinicIds.map((cid) => _loadDay(cid, dateISO, bypassCache))
+  );
+  const byId = new Map();
+  for (const list of lists) {
+    for (const row of list) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+  }
+  return [...byId.values()];
+}
+
+export function invalidateOccupancy(clinicIdOrIds, dateISO) {
+  for (const cid of normalizeClinicIds(clinicIdOrIds)) {
+    _cache.delete(_cacheKey(cid, dateISO));
+  }
 }
 
 export async function findCoveringAppointment(clinicId, dateISO, slot, providedSlots = null) {
@@ -121,6 +141,7 @@ export async function findCoveringAppointment(clinicId, dateISO, slot, providedS
       const range = formatAppointmentRange(a, schedule, allSlots);
       return {
         id: a.id,
+        clinicId: a.clinicId || clinicId,
         patientName: a.patientName || "Patient",
         status: a.status || "booked",
         startSlot: a.slot,
@@ -134,16 +155,38 @@ export async function findCoveringAppointment(clinicId, dateISO, slot, providedS
   return null;
 }
 
-export async function checkSlotOccupancy({ clinicId, dateISO, slot, excludeApptId, durationSlots = 1 }) {
-  if (!clinicId || !dateISO || !slot) return { count: 0, conflict: null };
+export async function checkSlotOccupancy({
+  clinicId,
+  clinicIds,
+  dateISO,
+  slot,
+  excludeApptId,
+  durationSlots = 1,
+  bypassCache = false
+}) {
+  const ids = normalizeClinicIds(clinicIds && clinicIds.length ? clinicIds : clinicId);
+  if (ids.length === 0 || !dateISO || !slot) return { count: 0, conflict: null };
 
-  const rows = await _loadDay(clinicId, dateISO);
+  const primaryClinicId = clinicId || ids[0];
 
-  // SAFE: clinicSchedule docs are keyed by clinicId as the document ID
-  // (see loadSchedule in day-view.js). Read by doc, not by where().
-  const scheduleSnap = await getDoc(doc(db, "clinicSchedule", clinicId));
-  const schedule = scheduleSnap.exists() ? scheduleSnap.data() : null;
-  const allSlots = schedule ? generateSlots(schedule) : [];
+  const [rows, scheduleSnaps] = await Promise.all([
+    _loadDayMulti(ids, dateISO, bypassCache),
+    Promise.all(ids.map((cid) => getDoc(doc(db, "clinicSchedule", cid))))
+  ]);
+
+  const schedulesByClinic = new Map();
+  const slotSet = new Set();
+  ids.forEach((cid, idx) => {
+    const snap = scheduleSnaps[idx];
+    const sched = snap && snap.exists() ? snap.data() : null;
+    schedulesByClinic.set(cid, sched);
+    if (sched) {
+      for (const s of generateSlots(sched)) slotSet.add(s);
+    }
+  });
+
+  const primarySchedule = schedulesByClinic.get(primaryClinicId) || schedulesByClinic.get(ids[0]) || null;
+  const allSlots = [...slotSet].sort((a, b) => a.localeCompare(b));
   const targetIndex = allSlots.indexOf(slot);
 
   if (targetIndex === -1) return { count: 0, conflict: null };
@@ -169,10 +212,12 @@ export async function checkSlotOccupancy({ clinicId, dateISO, slot, excludeApptI
     if (overlaps) {
       count++;
       const isDurationConflict = targetIndex !== startIndex || duration > 1;
-      const range = formatAppointmentRange(a, schedule, allSlots);
+      const apptSched = schedulesByClinic.get(a.clinicId) || primarySchedule;
+      const range = formatAppointmentRange(a, apptSched, allSlots);
       if (!conflict || (isDurationConflict && !conflict.isDurationConflict)) {
         conflict = {
           id: a.id,
+          clinicId: a.clinicId || primaryClinicId,
           patientName: a.patientName || "Patient",
           status: a.status || "booked",
           startSlot: a.slot,

@@ -8,7 +8,10 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div class="flex items-center justify-between mb-6">
       <div>
         <div class="text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1">Admin</div>
-        <div class="text-[24px] font-bold text-ink tracking-tight">Clinic Schedule</div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="text-[24px] font-bold text-ink tracking-tight">Clinic Schedule</div>
+          <span id="settings-clinic-badge" class="hidden text-[12px] font-semibold text-accent bg-accent-soft px-2.5 py-0.5 rounded-full"></span>
+        </div>
       </div>
     </div>
 

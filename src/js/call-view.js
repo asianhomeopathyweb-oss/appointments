@@ -189,7 +189,7 @@ async function doResolve(outcome, confirmMsg) {
       outcome === 'add_to_appointment' ? 'Converted to appointment'
       : 'Marked resolved from detail view';
 
-    await resolve(state.call.id, outcome, note);
+    await resolve(state.call.id, outcome, note, state.call.clinicId || null);
 
     if (outcome === 'add_to_appointment') {
       showToast('Opening booking…', 'success');
@@ -202,6 +202,7 @@ async function doResolve(outcome, confirmMsg) {
       }
       params.set('date', todayISO());
       params.set('fromCall', state.call.id);
+      if (state.call.clinicId) params.set('clinicId', state.call.clinicId);
 
       setTimeout(() => {
         location.href = `/book?${params.toString()}`;

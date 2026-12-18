@@ -2,15 +2,7 @@
 // Calls
 //
 // Firestore wrapper for the calls collection.
-//
-// A call is a phone request:
-//   - ad-hoc: patient called in with a problem (status pending)
-//   - resolved: doctor talked / converted / dismissed
-//
-// Scheduled call-mode appointments live in `appointments`,
-// not here. This collection is only for ad-hoc calls.
-//
-// Single-field queries, filter in JS — no composite indexes.
+// Single-field per-clinic queries, filter in JS — no composite indexes.
 // ============================================================
 
 import {
@@ -32,30 +24,45 @@ import { writeAudit } from './lib/activity-log.js';
 
 const FETCH_LIMIT = 500;
 
-/** Fetch all non-deleted calls for a clinic, filter in JS. */
-async function fetchAll(clinicId) {
-  const q = query(
-    collection(db, 'calls'),
-    where('clinicId', '==', clinicId)
+function normalizeClinicIds(clinicIdOrIds) {
+  const arr = Array.isArray(clinicIdOrIds) ? clinicIdOrIds : [clinicIdOrIds];
+  return [...new Set(arr.filter(Boolean))];
+}
+
+/** Fetch all non-deleted calls for one or more clinics, filter in JS. */
+async function fetchAll(clinicIdOrIds) {
+  const clinicIds = normalizeClinicIds(clinicIdOrIds);
+  if (clinicIds.length === 0) return [];
+
+  const snaps = await Promise.all(
+    clinicIds.map((cid) =>
+      getDocs(query(collection(db, 'calls'), where('clinicId', '==', cid)))
+    )
   );
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((x) => x.deleted !== true)
-    .slice(0, FETCH_LIMIT);
+
+  const byId = new Map();
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      if (byId.has(d.id)) continue;
+      const data = d.data();
+      if (data.deleted === true) continue;
+      byId.set(d.id, { id: d.id, ...data });
+    }
+  }
+  return [...byId.values()].slice(0, FETCH_LIMIT * clinicIds.length);
 }
 
 /** Pending calls, newest first. */
-export async function listPending(clinicId) {
-  const all = await fetchAll(clinicId);
+export async function listPending(clinicIdOrIds) {
+  const all = await fetchAll(clinicIdOrIds);
   return all
     .filter((x) => x.status === 'pending')
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
 
 /** All calls for a patient, newest first. */
-export async function listForPatient(clinicId, patientId) {
-  const all = await fetchAll(clinicId);
+export async function listForPatient(clinicIdOrIds, patientId) {
+  const all = await fetchAll(clinicIdOrIds);
   return all
     .filter((x) => x.patientId === patientId)
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
@@ -88,13 +95,15 @@ export async function create({ clinicId, patientId, patientName, patientPhone, r
       note: reason || ''
     }],
     createdAt: now,
-    createdBy: { uid: m.uid, name: m.name, role: m.role },
+    createdBy: { uid: m.uid, email: m.email || '', name: m.name, role: m.role },
+    createdByEmail: m.email || '',
+    createdByName: m.name || '',
     resolvedAt: null,
     resolvedBy: null,
     deleted: false
   };
   const ref = await addDoc(collection(db, 'calls'), record);
-  try { await writeAudit('call_created', ref.id); } catch {}
+  try { await writeAudit('call_created', ref.id, clinicId); } catch {}
   return ref.id;
 }
 
@@ -102,7 +111,7 @@ export async function create({ clinicId, patientId, patientName, patientPhone, r
  * Resolve a call.
  * outcome: 'completed' | 'add_to_appointment'
  */
-export async function resolve(id, outcome, note) {
+export async function resolve(id, outcome, note, clinicIdOverride = null) {
   const m = me();
   const status = outcome === 'add_to_appointment' ? 'converted' : 'done';
   const entry = {
@@ -118,9 +127,9 @@ export async function resolve(id, outcome, note) {
     outcome,
     history: arrayUnion(entry),
     resolvedAt: serverTimestamp(),
-    resolvedBy: { uid: m.uid, name: m.name, role: m.role }
+    resolvedBy: { uid: m.uid, email: m.email || '', name: m.name, role: m.role }
   });
-  try { await writeAudit('call_resolved', id); } catch {}
+  try { await writeAudit('call_resolved', id, clinicIdOverride); } catch {}
 }
 
 /** Append a note to the call history without changing status. */
@@ -140,18 +149,6 @@ export async function addNote(id, note) {
 
 // ============================================================
 // MERGED PENDING — Problem Calls + Scheduled Phone Appointments
-//
-// Returns { problem: [...], scheduled: [...] }.
-//   - problem:   calls where status === 'pending'
-//   - scheduled: appointments where mode === 'call' && status === 'booked'
-//                && date === todayISO
-//
-// Scheduled calls are filtered to TODAY only. Future/past call-mode
-// appointments are not shown here — they belong in the day grid on
-// their own day.
-//
-// Single where('clinicId') query per collection. All other filtering
-// happens in JS. No composite indexes.
 // ============================================================
 
 function todayISOLocal() {
@@ -184,101 +181,117 @@ function buildMerged(callsAll, apptsAll) {
 }
 
 /** One-shot fetch — used by pages that don't need live updates. */
-export async function listMergedPending(clinicId) {
+export async function listMergedPending(clinicIdOrIds) {
+  const clinicIds = normalizeClinicIds(clinicIdOrIds);
+  if (clinicIds.length === 0) return { problem: [], scheduled: [] };
+
   const [callsAll, apptsAll] = await Promise.all([
-    fetchAll(clinicId),
+    fetchAll(clinicIds),
     (async () => {
-      const q = query(
-        collection(db, 'appointments'),
-        where('clinicId', '==', clinicId)
+      const snaps = await Promise.all(
+        clinicIds.map((cid) =>
+          getDocs(query(collection(db, 'appointments'), where('clinicId', '==', cid)))
+        )
       );
-      const snap = await getDocs(q);
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const byId = new Map();
+      for (const snap of snaps) {
+        for (const d of snap.docs) {
+          if (!byId.has(d.id)) byId.set(d.id, { id: d.id, ...d.data() });
+        }
+      }
+      return [...byId.values()];
     })()
   ]);
   return buildMerged(callsAll, apptsAll);
 }
 
 /**
- * Realtime subscription for the merged pending list.
- * onData receives { problem: [...], scheduled: [...] } every time
- * either collection changes for this clinic.
- *
- * Returns an unsubscribe function.
+ * Realtime subscription for the merged pending list across one or more clinics.
  */
-export function subscribeMergedPending(clinicId, onData, onError) {
-  if (!clinicId) return () => {};
+export function subscribeMergedPending(clinicIdOrIds, onData, onError) {
+  const clinicIds = normalizeClinicIds(clinicIdOrIds);
+  if (clinicIds.length === 0) {
+    onData({ problem: [], scheduled: [] });
+    return () => {};
+  }
 
-  let callsRows = [];
-  let apptsRows = [];
-  let callsReady = false;
-  let apptsReady = false;
+  const callsByClinic = new Map();
+  const apptsByClinic = new Map();
+  const readyCalls = new Set();
+  const readyAppts = new Set();
 
   const emit = () => {
-    if (!callsReady || !apptsReady) return;
+    if (readyCalls.size < clinicIds.length || readyAppts.size < clinicIds.length) return;
     try {
-      onData(buildMerged(callsRows, apptsRows));
+      const mergedCalls = new Map();
+      const mergedAppts = new Map();
+      for (const cid of clinicIds) {
+        for (const c of callsByClinic.get(cid) || []) mergedCalls.set(c.id, c);
+        for (const a of apptsByClinic.get(cid) || []) mergedAppts.set(a.id, a);
+      }
+      onData(buildMerged([...mergedCalls.values()], [...mergedAppts.values()]));
     } catch (err) {
       console.error('[calls] onData threw:', err);
     }
   };
 
-  const callsQ = query(
-    collection(db, 'calls'),
-    where('clinicId', '==', clinicId)
-  );
-  const unsubCalls = onSnapshot(
-    callsQ,
-    (snap) => {
-      callsRows = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((x) => x.deleted !== true)
-        .slice(0, FETCH_LIMIT);
-      callsReady = true;
-      emit();
-    },
-    (err) => {
-      console.error('[calls] subscribe calls failed:', err);
-      if (onError) onError(err);
-    }
-  );
+  const unsubs = [];
 
-  const apptsQ = query(
-    collection(db, 'appointments'),
-    where('clinicId', '==', clinicId)
-  );
-  const unsubAppts = onSnapshot(
-    apptsQ,
-    (snap) => {
-      apptsRows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      apptsReady = true;
-      emit();
-    },
-    (err) => {
-      console.error('[calls] subscribe appointments failed:', err);
-      if (onError) onError(err);
-    }
-  );
+  for (const cid of clinicIds) {
+    const callsQ = query(collection(db, 'calls'), where('clinicId', '==', cid));
+    unsubs.push(
+      onSnapshot(
+        callsQ,
+        (snap) => {
+          const rows = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((x) => x.deleted !== true)
+            .slice(0, FETCH_LIMIT);
+          callsByClinic.set(cid, rows);
+          readyCalls.add(cid);
+          emit();
+        },
+        (err) => {
+          console.error('[calls] subscribe calls failed:', cid, err);
+          if (onError) onError(err);
+        }
+      )
+    );
+
+    const apptsQ = query(collection(db, 'appointments'), where('clinicId', '==', cid));
+    unsubs.push(
+      onSnapshot(
+        apptsQ,
+        (snap) => {
+          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          apptsByClinic.set(cid, rows);
+          readyAppts.add(cid);
+          emit();
+        },
+        (err) => {
+          console.error('[calls] subscribe appointments failed:', cid, err);
+          if (onError) onError(err);
+        }
+      )
+    );
+  }
 
   return () => {
-    try { unsubCalls(); } catch {}
-    try { unsubAppts(); } catch {}
+    for (const unsub of unsubs) {
+      try { unsub(); } catch {}
+    }
   };
 }
 
 /**
  * Convert a scheduled call-mode appointment to a regular visit.
- * Flips mode: 'call' → 'visit'. Same slot, same patient, same date.
- * Used by the "Convert to Visit" button in the call action modal.
- *
- * Returns the updated appointment id on success.
  */
-export async function convertScheduledToVisit(appointmentId) {
+export async function convertScheduledToVisit(appointmentId, clinicIdOverride = null) {
   if (!appointmentId) throw new Error('appointmentId required');
   await updateDoc(doc(db, 'appointments', appointmentId), {
     mode: 'visit',
     updatedAt: serverTimestamp()
   });
-  try { await writeAudit('appointment_mode_changed', appointmentId); } catch {}
+  try { await writeAudit('appointment_mode_changed', appointmentId, clinicIdOverride); } catch {}
   return appointmentId;
 }

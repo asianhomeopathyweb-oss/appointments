@@ -1,6 +1,6 @@
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from './lib/firebase-init.js';
-import { getActiveClinicId } from './lib/clinic-context.js';
+import { getActiveClinicId, clinicName, clinicCode } from './lib/clinic-context.js';
 import { showToast } from './lib/toast.js';
 import { writeAudit } from './lib/activity-log.js';
 
@@ -9,6 +9,12 @@ const $ = (sel) => document.querySelector(sel);
 export async function startSettingsView() {
   const clinicId = getActiveClinicId();
   if (!clinicId) return;
+
+  const badge = $('#settings-clinic-badge');
+  if (badge) {
+    badge.textContent = `${clinicCode(clinicId)} · ${clinicName(clinicId)}`;
+    badge.classList.remove('hidden');
+  }
 
   const form = $('#settings-form');
   const saveBtn = $('#settings-save');

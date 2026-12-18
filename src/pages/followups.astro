@@ -33,16 +33,19 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
 
         <!-- Header Info -->
-        <div class="flex items-center justify-between mb-4 px-1 md:px-2 shrink-0">
+        <div class="flex items-center justify-between gap-2 mb-4 px-1 md:px-2 shrink-0 flex-wrap">
           <div class="flex items-center gap-3">
             <div class="text-[18px] md:text-[22px] font-bold text-ink tracking-tight">
               <span id="fu-date">—</span>
             </div>
             <div class="text-[12px] md:text-[13px] font-medium text-ink-faint px-3 py-1 bg-surface-hover rounded-full" id="fu-sub">—</div>
           </div>
-          <button id="fu-today" class="text-[12px] md:text-[13px] font-bold text-accent hover:underline hidden">
-            Go to Today
-          </button>
+          <div class="flex items-center gap-2">
+            <div id="fu-clinic-filter" class="hidden inline-flex items-center gap-1 bg-surface-hover border border-hairline p-0.5 rounded-lg"></div>
+            <button id="fu-today" class="text-[12px] md:text-[13px] font-bold text-accent hover:underline hidden">
+              Go to Today
+            </button>
+          </div>
         </div>
 
         <!-- List Container -->
@@ -81,7 +84,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
   <script>
     import { requireAuth } from '../js/lib/auth-guards.js';
-    import { getActiveClinicId, getActiveClinic } from '../js/lib/clinic-context.js';
+    import { getActiveClinicId, getActiveClinic, getSharedPatientClinicIds, clinicCode, clinicBadgeHtml } from '../js/lib/clinic-context.js';
     import { FOLLOWUP_CATEGORIES, listForDate, listDue, listRecentActivity } from '../js/followups.js';
     import { todayISO, addDays, fmtDate, fmtDayShort, isToday, isoToDate } from '../js/date-utils.js';
 
@@ -89,6 +92,8 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     const state = {
       clinicId: null,
+      sharedClinicIds: [],
+      viewClinicFilter: null,
       clinic: null,
       dateISO: todayISO(),
       items: [],
@@ -96,6 +101,44 @@ import AppLayout from '../layouts/AppLayout.astro';
       activity: [],
       activeTab: 'pending'
     };
+
+    function getVisibleClinicIds() {
+      if (state.sharedClinicIds.length <= 1) return [state.clinicId];
+      if (state.viewClinicFilter === 'all') return state.sharedClinicIds;
+      if (state.sharedClinicIds.includes(state.viewClinicFilter)) return [state.viewClinicFilter];
+      return [state.clinicId];
+    }
+
+    function renderClinicFilter() {
+      const root = $('#fu-clinic-filter');
+      if (!root) return;
+      if (state.sharedClinicIds.length <= 1) {
+        root.classList.add('hidden');
+        return;
+      }
+      root.classList.remove('hidden');
+      const allCodes = state.sharedClinicIds.map((cid) => clinicCode(cid)).join(' + ');
+      const options = [
+        { value: 'all', label: `All (${allCodes})` },
+        ...state.sharedClinicIds.map((cid) => ({ value: cid, label: clinicCode(cid) }))
+      ];
+      root.innerHTML = options.map((opt) => {
+        const active = state.viewClinicFilter === opt.value;
+        const cls = active
+          ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer'
+          : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
+        return `<button type="button" data-fu-clinic="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+      }).join('');
+      root.querySelectorAll('[data-fu-clinic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-fu-clinic');
+          if (!next || next === state.viewClinicFilter) return;
+          state.viewClinicFilter = next;
+          renderClinicFilter();
+          load();
+        });
+      });
+    }
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -296,12 +339,14 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
+      const showBadge = state.sharedClinicIds.length > 1;
       root.innerHTML = state.items.map((f) => {
         const cat = categoryMeta(f.category);
         const badgeHtml = cat
           ? `<span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>`
           : '';
         const newPtHtml = sourceVisitBadge(f);
+        const clinicPill = showBadge && f.clinicId ? clinicBadgeHtml(f.clinicId, { compact: true }) : '';
         const metaParts = [];
         if (f.patientPhone) metaParts.push(esc(f.patientPhone));
         if (f.seenOn) {
@@ -321,6 +366,7 @@ import AppLayout from '../layouts/AppLayout.astro';
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 min-w-0 flex-wrap">
                 <div class="text-[14.5px] font-semibold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                ${clinicPill}
                 ${newPtHtml}
                 ${badgeHtml}
               </div>
@@ -353,12 +399,14 @@ import AppLayout from '../layouts/AppLayout.astro';
         return;
       }
 
+      const showBadge = state.sharedClinicIds.length > 1;
       root.innerHTML = state.activity.map((f) => {
         const resolveAction = getLatestAction(f);
         const action = resolveAction.action;
         let note = resolveAction.note || '';
         const cat = categoryMeta(f.category);
         const newPtHtml = sourceVisitBadge(f);
+        const clinicPill = showBadge && f.clinicId ? clinicBadgeHtml(f.clinicId, { compact: true }) : '';
 
         let badgeColor = 'bg-surface-hover text-ink-mute';
         let label = action;
@@ -406,6 +454,7 @@ import AppLayout from '../layouts/AppLayout.astro';
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <div class="text-[13px] font-bold text-ink truncate">${esc(f.patientName || 'Patient')}</div>
+                  ${clinicPill}
                   ${newPtHtml}
                   ${cat ? `<span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${cat.cls}">${esc(cat.badge)}</span>` : ''}
                 </div>
@@ -423,12 +472,13 @@ import AppLayout from '../layouts/AppLayout.astro';
     // ---------- DATA LOADING ----------
     async function load() {
       const horizonISO = addDays(state.dateISO, 90);
+      const visibleIds = getVisibleClinicIds();
 
       try {
         const [forDate, allRecent, dueInWindow] = await Promise.all([
-          listForDate(state.clinicId, state.dateISO),
-          listRecentActivity(state.clinicId, 500),
-          listDue(state.clinicId, horizonISO)
+          listForDate(visibleIds, state.dateISO),
+          listRecentActivity(visibleIds, 500),
+          listDue(visibleIds, horizonISO)
         ]);
 
         state.items = sortPendingItems(forDate);
@@ -506,12 +556,15 @@ import AppLayout from '../layouts/AppLayout.astro';
     (async () => {
       await requireAuth();
       state.clinicId = getActiveClinicId();
+      state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
+      state.viewClinicFilter = state.clinicId;
       state.clinic = await getActiveClinic();
 
       const p = new URLSearchParams(location.search);
       const d = p.get('date');
       if (isValidISO(d)) state.dateISO = d;
 
+      renderClinicFilter();
       wireModal();
       wireTabs();
       wireNav();

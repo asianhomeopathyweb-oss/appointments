@@ -13,11 +13,14 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div id="calls-sub" class="text-[11px] md:text-[12px] font-semibold text-accent bg-accent-soft px-2 py-0.5 rounded-full">—</div>
         </div>
       </div>
-      <button id="calls-new" type="button"
-        class="h-9 md:h-10 px-3 md:px-5 rounded-xl bg-ink hover:bg-ink/90 text-white text-[12px] md:text-[13px] font-bold transition-colors shadow-sm flex items-center gap-1.5 md:gap-2 shrink-0">
-        <i class="bi bi-plus-lg"></i>
-        <span class="hidden sm:inline">Add Call</span>
-      </button>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div id="calls-clinic-filter" class="hidden inline-flex items-center gap-1 bg-surface-hover border border-hairline p-0.5 rounded-lg"></div>
+        <button id="calls-new" type="button"
+          class="h-9 md:h-10 px-3 md:px-5 rounded-xl bg-ink hover:bg-ink/90 text-white text-[12px] md:text-[13px] font-bold transition-colors shadow-sm flex items-center gap-1.5 md:gap-2 shrink-0">
+          <i class="bi bi-plus-lg"></i>
+          <span class="hidden sm:inline">Add Call</span>
+        </button>
+      </div>
     </div>
 
     <!-- List Container -->
@@ -89,7 +92,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 
   <script>
     import { requireAuth } from '../js/lib/auth-guards.js';
-    import { getActiveClinicId } from '../js/lib/clinic-context.js';
+    import { getActiveClinicId, getSharedPatientClinicIds, clinicCode, clinicBadgeHtml } from '../js/lib/clinic-context.js';
     import { subscribeMergedPending, create as createCall } from '../js/calls.js';
     import { searchByName, searchByPhone } from '../js/patients.js';
     import { showToast } from '../js/lib/toast.js';
@@ -100,11 +103,51 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     const state = {
       clinicId: null,
+      sharedClinicIds: [],
+      viewClinicFilter: null,
       pending: { problem: [], scheduled: [] },
       unsubscribe: null,
       newCallPatient: null,   // { id, name, phone } when picked from search
       saving: false
     };
+
+    function getVisibleClinicIds() {
+      if (state.sharedClinicIds.length <= 1) return [state.clinicId];
+      if (state.viewClinicFilter === 'all') return state.sharedClinicIds;
+      if (state.sharedClinicIds.includes(state.viewClinicFilter)) return [state.viewClinicFilter];
+      return [state.clinicId];
+    }
+
+    function renderClinicFilter() {
+      const root = $('#calls-clinic-filter');
+      if (!root) return;
+      if (state.sharedClinicIds.length <= 1) {
+        root.classList.add('hidden');
+        return;
+      }
+      root.classList.remove('hidden');
+      const allCodes = state.sharedClinicIds.map((cid) => clinicCode(cid)).join(' + ');
+      const options = [
+        { value: 'all', label: `All (${allCodes})` },
+        ...state.sharedClinicIds.map((cid) => ({ value: cid, label: clinicCode(cid) }))
+      ];
+      root.innerHTML = options.map((opt) => {
+        const active = state.viewClinicFilter === opt.value;
+        const cls = active
+          ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer'
+          : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
+        return `<button type="button" data-calls-clinic="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+      }).join('');
+      root.querySelectorAll('[data-calls-clinic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-calls-clinic');
+          if (!next || next === state.viewClinicFilter) return;
+          state.viewClinicFilter = next;
+          renderClinicFilter();
+          startSubscription();
+        });
+      });
+    }
 
     // ============================================================
     // LIST RENDER — two sections
@@ -187,6 +230,9 @@ import AppLayout from '../layouts/AppLayout.astro';
       const subtitle = isProblem
         ? (c.reason || 'No reason')
         : `Scheduled for ${fmtDate(c.date)} at ${fmtSlot(c.slot)}`;
+      const clinicPill = state.sharedClinicIds.length > 1 && c.clinicId
+        ? clinicBadgeHtml(c.clinicId, { compact: true })
+        : '';
 
       return `
         <div data-call-id="${esc(c.id)}" data-type="${esc(type)}"
@@ -197,7 +243,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           </div>
 
           <div class="flex-1 min-w-0">
-            <div class="text-[14px] md:text-[15px] font-bold text-ink truncate">${esc(c.patientName || 'Patient')}</div>
+            <div class="flex items-center gap-2">
+              <div class="text-[14px] md:text-[15px] font-bold text-ink truncate">${esc(c.patientName || 'Patient')}</div>
+              ${clinicPill}
+            </div>
             <div class="text-[12px] md:text-[13px] text-ink-mute truncate mt-0.5">${esc(subtitle)}</div>
           </div>
 
@@ -223,7 +272,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       render();
 
       state.unsubscribe = subscribeMergedPending(
-        state.clinicId,
+        getVisibleClinicIds(),
         (merged) => {
           state.pending = merged;
           render();
@@ -319,9 +368,12 @@ import AppLayout from '../layouts/AppLayout.astro';
     }
 
     async function runSearch(q) {
+      const showBadge = state.sharedClinicIds.length > 1;
       try {
-        const byName = await searchByName(state.clinicId, q, 8);
-        const byPhone = /^[0-9+ -]{4,}$/.test(q) ? await searchByPhone(state.clinicId, q) : [];
+        const [byName, byPhone] = await Promise.all([
+          searchByName(state.sharedClinicIds, q, 8),
+          /^[0-9+ -]{4,}$/.test(q) ? searchByPhone(state.sharedClinicIds, q) : Promise.resolve([])
+        ]);
         const merged = [];
         const seen = new Set();
         for (const p of [...byName, ...byPhone]) {
@@ -337,7 +389,10 @@ import AppLayout from '../layouts/AppLayout.astro';
         root.innerHTML = merged.map((p) => `
           <div data-pid="${esc(p.id)}" data-pname="${esc(p.name)}" data-pphone="${esc(p.phone || '')}"
             class="px-4 py-3 hover:bg-surface-hover cursor-pointer border-b border-hairline last:border-b-0 transition-colors">
-            <div class="text-[14px] font-bold text-ink">${esc(p.name)}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-[14px] font-bold text-ink truncate">${esc(p.name)}</div>
+              ${showBadge ? clinicBadgeHtml(p.clinicId, { compact: true }) : ''}
+            </div>
             ${p.phone ? `<div class="text-[12px] text-ink-mute mt-0.5">${esc(p.phone)}</div>` : ''}
           </div>`).join('');
       } catch (err) {
@@ -362,9 +417,13 @@ import AppLayout from '../layouts/AppLayout.astro';
       saveBtn.textContent = 'Saving...';
       saveBtn.disabled = true;
 
+      const targetClinicId = (state.viewClinicFilter && state.viewClinicFilter !== 'all')
+        ? state.viewClinicFilter
+        : state.clinicId;
+
       try {
         const payload = {
-          clinicId: state.clinicId,
+          clinicId: targetClinicId,
           patientId: state.newCallPatient ? state.newCallPatient.id : null,
           patientName: state.newCallPatient ? state.newCallPatient.name : typedName,
           patientPhone: state.newCallPatient ? (state.newCallPatient.phone || '') : typedPhone,
@@ -390,6 +449,9 @@ import AppLayout from '../layouts/AppLayout.astro';
     (async () => {
       await requireAuth();
       state.clinicId = getActiveClinicId();
+      state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
+      state.viewClinicFilter = state.clinicId;
+      renderClinicFilter();
       wireModal();
       startSubscription();
 

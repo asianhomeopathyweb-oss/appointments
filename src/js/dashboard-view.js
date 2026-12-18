@@ -5,8 +5,8 @@
 // ============================================================
 
 import { isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId } from './lib/clinic-context.js';
-import { getCachedClinicCollection } from './lib/clinic-cache.js';
+import { getActiveClinicId, getSharedPatientClinicIds } from './lib/clinic-context.js';
+import { getCachedClinicCollection, getCachedClinicCollections } from './lib/clinic-cache.js';
 import { getDateRange, populateDateFilterSelect } from './lib/date-filter.js';
 import { todayISO, addDays, fmtDate, fmtSlot, isoToDate } from './date-utils.js';
 import { esc } from './lib/format.js';
@@ -61,11 +61,12 @@ export async function refreshDashboardData() {
 async function loadData({ forceRefresh = false } = {}) {
   $('#dash-loading')?.classList.remove('hidden');
   try {
+    const sharedPatientClinicIds = getSharedPatientClinicIds(state.clinicId);
     const [appts, fus, cls, pts] = await Promise.all([
       getCachedClinicCollection('appointments', { forceRefresh }),
       getCachedClinicCollection('followUps', { forceRefresh }),
       getCachedClinicCollection('calls', { forceRefresh }),
-      getCachedClinicCollection('patients', { forceRefresh })
+      getCachedClinicCollections(sharedPatientClinicIds, 'patients', { forceRefresh })
     ]);
 
     const allAppts = appts.filter((x) => x && x.deleted !== true);

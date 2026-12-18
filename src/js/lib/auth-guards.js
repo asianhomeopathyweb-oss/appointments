@@ -1,36 +1,51 @@
 ﻿import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from './firebase-init.js';
 import { onAuth } from './auth.js';
+import { hydrateClinics, syncClinicStorageForUser } from './clinic-context.js';
 
 let _me = null;
+let _authPromise = null;
 
 export function requireAuth() {
   if (_me) return Promise.resolve(_me);
-  return new Promise((resolve) => {
+  if (_authPromise) return _authPromise;
+  _authPromise = new Promise((resolve) => {
     onAuth(async (user) => {
       if (!user) {
+        _authPromise = null;
         const here = encodeURIComponent(location.pathname + location.search);
         location.replace(`/login?next=${here}`);
         return;
       }
       try {
+        syncClinicStorageForUser(user.uid);
         const snap = await getDoc(doc(db, 'users', user.uid));
         if (!snap.exists()) { location.replace('/login?error=no-profile'); return; }
         const data = snap.data();
-        _me = {
+        if (data.isActive === false) {
+          location.replace('/login?error=no-profile');
+          return;
+        }
+        const profile = {
           uid: user.uid,
           email: user.email || '',
           name: data.name || user.email || 'User',
           role: data.role === 'admin' ? 'admin' : 'staff',
-          clinicIds: Array.isArray(data.clinicIds) ? data.clinicIds : []
+          clinicIds: Array.isArray(data.clinicIds) ? data.clinicIds : [],
+          defaultClinicId: typeof data.defaultClinicId === 'string' ? data.defaultClinicId.trim() : '',
+          homeClinicId: typeof data.homeClinicId === 'string' ? data.homeClinicId.trim() : ''
         };
+        await hydrateClinics(profile);
+        _me = profile;
         resolve(_me);
       } catch (err) {
         console.error('[auth-guards] profile fetch failed:', err);
+        _authPromise = null;
         location.replace('/login?error=no-profile');
       }
     });
   });
+  return _authPromise;
 }
 
 export function me() { return _me; }

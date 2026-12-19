@@ -371,14 +371,14 @@ function renderDateStrip() {
     const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
 
     const cls = isSelected
-      ? 'bg-blue-700 text-white border border-blue-700 shadow-2xs'
+      ? 'bg-blue-700 text-white border border-blue-700 shadow-sm'
       : isTodayDate
-        ? 'bg-blue-50 text-blue-900 border border-blue-300/90 font-semibold'
-        : 'bg-surface text-ink border border-hairline hover:bg-blue-50/75 hover:border-blue-300';
+        ? 'bg-surface text-accent border border-blue-400/90 ring-1 ring-blue-100 font-semibold'
+        : 'bg-surface text-ink border border-hairline hover:bg-accent-soft hover:border-blue-300';
 
     return `
       <button type="button" data-day="${iso}"
-        class="flex-1 flex flex-col items-center justify-center min-w-[60px] md:min-w-[66px] h-[48px] md:h-[50px] rounded-lg px-2 transition-all cursor-pointer ${cls}">
+        class="flex-1 flex flex-col items-center justify-center min-w-[60px] md:min-w-[66px] h-[48px] md:h-[52px] rounded-xl px-2 transition-all cursor-pointer ${cls}">
         <span class="text-[8.5px] font-bold tracking-wider uppercase opacity-80">${dayName}</span>
         <span class="text-[13.5px] md:text-[14px] font-bold tnum leading-tight mt-0.5">${dayNum} <span class="text-[10px] font-semibold opacity-75">${monthShort}</span></span>
       </button>`;

@@ -2,13 +2,13 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Dashboard">
-  <div class="w-full max-w-[1400px] mx-auto px-0 md:px-6 py-0 md:py-2 flex flex-col h-[calc(100vh-52px)] md:h-full bg-surface md:overflow-hidden overflow-y-auto">
+  <div class="w-full max-w-[1400px] mx-auto px-0 md:px-6 py-0 md:py-3 flex flex-col h-[calc(100vh-52px)] md:h-full bg-canvas md:overflow-hidden overflow-y-auto">
 
     <!-- Compact Top Filter Bar -->
-    <div class="flex items-center justify-between gap-2 mb-2 shrink-0 px-3 md:px-0 pt-2 md:pt-0 flex-wrap">
-      <div id="dash-clinic-filter" class="hidden inline-flex items-center gap-1 bg-white border border-hairline p-0.5 rounded-xl shadow-2xs"></div>
+    <div class="flex items-center justify-between gap-2 mb-2.5 shrink-0 px-3 md:px-0 pt-2 md:pt-0 flex-wrap">
+      <div id="dash-clinic-filter" class="hidden inline-flex items-center gap-1 bg-surface border border-hairline p-0.5 rounded-xl shadow-card"></div>
       <div class="relative w-auto ml-auto">
-        <select id="dash-filter" class="w-[150px] md:w-[180px] h-8 md:h-9 px-3 pr-8 rounded-xl border border-hairline bg-white text-[12px] font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-2xs appearance-none cursor-pointer">
+        <select id="dash-filter" class="w-[150px] md:w-[180px] h-8 md:h-9 px-3 pr-8 rounded-xl border border-hairline bg-surface text-[12px] font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-card appearance-none cursor-pointer">
           <option value="today">Today</option>
           <option value="yesterday">Yesterday</option>
           <option value="tomorrow">Tomorrow</option>
@@ -133,9 +133,9 @@ import AppLayout from '../layouts/AppLayout.astro';
               <span class="text-ink-mute font-medium">New Patients</span>
               <span id="mix-new" class="font-bold text-ink tnum">—</span>
             </div>
-            <div class="w-full h-2.5 bg-surface-hover rounded-full overflow-hidden flex">
-              <div id="mix-bar-new" class="h-full bg-blue-500 transition-all duration-500" style="width: 0%"></div>
-              <div id="mix-bar-returning" class="h-full bg-accent transition-all duration-500" style="width: 0%"></div>
+            <div class="w-full h-2.5 bg-surface-press rounded-full overflow-hidden flex">
+              <div id="mix-bar-new" class="h-full bg-accent transition-all duration-500" style="width: 0%"></div>
+              <div id="mix-bar-returning" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
             </div>
             <div class="flex items-center justify-between text-[13px]">
               <span class="text-ink-mute font-medium">Returning</span>

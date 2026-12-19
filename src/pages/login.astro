@@ -2,17 +2,17 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 <BaseLayout title="Sign in">
-  <main class="min-h-screen flex flex-col items-center justify-center px-6 py-12 bg-surface">
+  <main class="min-h-screen flex flex-col items-center justify-center px-5 py-12 bg-canvas">
 
-    <div class="w-full max-w-[380px]">
+    <div class="w-full max-w-[400px] bg-surface rounded-2xl border border-hairline shadow-panel p-7 sm:p-8">
       
       <!-- Logo & Title -->
-      <div class="mb-10 text-center flex flex-col items-center">
-        <div class="w-16 h-16 rounded-2xl bg-accent flex items-center justify-center mb-5 shadow-lg shadow-accent/20">
-          <i class="bi bi-calendar2-check text-white text-[28px]"></i>
+      <div class="mb-8 text-center flex flex-col items-center">
+        <div class="w-14 h-14 rounded-2xl bg-sidebar border border-sidebar-border flex items-center justify-center mb-4 shadow-md">
+          <i class="bi bi-calendar2-heart text-emerald-300 text-[26px]"></i>
         </div>
-        <div class="text-[11px] font-bold uppercase tracking-widest text-ink-faint mb-1.5">Asian Homeocare</div>
-        <h1 class="text-[26px] font-bold text-ink tracking-tight">Sign in</h1>
+        <div class="text-[11px] font-bold uppercase tracking-widest text-mint-ink bg-mint-soft px-2.5 py-0.5 rounded-full mb-2">Asian Homeocare</div>
+        <h1 class="text-[24px] font-bold text-ink tracking-tight">Sign in</h1>
         <p class="text-[13px] text-ink-mute mt-1">Enter your credentials to access your schedule.</p>
       </div>
 

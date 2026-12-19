@@ -21,13 +21,13 @@ export function initClinicSwitcher(user) {
     if (clinics.length === 1) {
       slot.innerHTML = isSidebar
         ? `
-          <div class="flex items-center gap-2 px-2.5 h-8 rounded-lg bg-white/[0.07] border border-white/10 text-white/85 text-[12px] font-medium">
-            <i class="bi bi-geo-alt text-[12px] text-white/65"></i>
+          <div class="flex items-center gap-2 px-2.5 h-8 rounded-lg bg-white/[0.06] border border-white/10 text-slate-200 text-[12px] font-medium">
+            <i class="bi bi-geo-alt text-[12px] text-emerald-300"></i>
             <span class="truncate">${activeLabel}</span>
           </div>`
         : `
-          <span class="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-surface-hover text-ink-mute text-[12px] font-semibold border border-hairline">
-            <i class="bi bi-geo-alt text-[12px]"></i>
+          <span class="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-surface text-ink-mute text-[12px] font-semibold border border-hairline">
+            <i class="bi bi-geo-alt text-[12px] text-accent"></i>
             <span>${activeLabel}</span>
           </span>`;
       return;
@@ -38,16 +38,16 @@ export function initClinicSwitcher(user) {
     slot.innerHTML = isSidebar
       ? `
         <div class="relative">
-          <button type="button" id="${uid}-btn" class="w-full flex items-center justify-between gap-2 px-2.5 h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.13] border border-white/15 text-white text-[12px] font-medium transition-colors">
+          <button type="button" id="${uid}-btn" class="w-full flex items-center justify-between gap-2 px-2.5 h-8 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 text-white text-[12px] font-medium transition-colors">
             <span class="flex items-center gap-2 min-w-0">
-              <i class="bi bi-geo-alt text-[12px] text-white/75 shrink-0"></i>
+              <i class="bi bi-geo-alt text-[12px] text-emerald-300 shrink-0"></i>
               <span class="truncate">${activeLabel}</span>
             </span>
-            <i class="bi bi-chevron-down text-[10px] text-white/60 shrink-0"></i>
+            <i class="bi bi-chevron-down text-[10px] text-slate-300 shrink-0"></i>
           </button>
-          <div id="${uid}-menu" hidden class="absolute left-0 right-0 mt-1.5 z-50 rounded-lg bg-blue-950 shadow-panel border border-white/15 py-1 overflow-hidden">
+          <div id="${uid}-menu" hidden class="absolute left-0 right-0 mt-1.5 z-50 rounded-xl bg-sidebar shadow-panel border border-white/15 py-1 overflow-hidden">
             ${clinics.map((c) => `
-              <button type="button" data-clinic="${esc(c.id)}" class="w-full text-left px-3 py-2 text-[12px] font-medium hover:bg-white/10 transition-colors ${c.id === active.id ? 'text-white bg-white/15 font-semibold' : 'text-white/80'}">
+              <button type="button" data-clinic="${esc(c.id)}" class="w-full text-left px-3 py-2 text-[12px] font-medium hover:bg-white/10 transition-colors ${c.id === active.id ? 'text-emerald-300 bg-emerald-400/15 font-semibold' : 'text-slate-200'}">
                 ${esc(c.shortName || c.name)}
               </button>
             `).join('')}

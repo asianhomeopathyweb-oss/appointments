@@ -12,7 +12,7 @@ const path = Astro.url.pathname;
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>{title} — Asian Homeocare</title>
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#0d8a7a" />
+  <meta name="theme-color" content="#0f1f3d" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -38,7 +38,7 @@ const path = Astro.url.pathname;
     }
   </style>
 </head>
-<body class="min-h-screen bg-surface text-ink">
+<body class="min-h-screen bg-canvas text-ink">
   <div class="flex h-screen overflow-hidden">
     <AppSidebar path={path} />
 
@@ -48,7 +48,7 @@ const path = Astro.url.pathname;
       </AppHeader>
 
       <!-- Main Content -->
-      <main class="flex-1 overflow-y-auto bg-surface">
+      <main class="flex-1 overflow-y-auto bg-canvas">
         <slot />
       </main>
     </div>

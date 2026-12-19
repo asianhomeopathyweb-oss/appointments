@@ -2,28 +2,28 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Day">
-  <div class="w-full max-w-[1600px] mx-auto px-3 md:px-5 py-2.5 md:py-3 flex flex-col h-full bg-surface-hover/55 overflow-hidden">
+  <div class="w-full max-w-[1600px] mx-auto px-3 md:px-5 py-2.5 md:py-3.5 flex flex-col h-full bg-canvas overflow-hidden">
 
     <!-- Date Strip Bar -->
-    <div class="flex items-center gap-1.5 md:gap-2.5 mb-2.5 md:mb-3 shrink-0 w-full">
-      <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+    <div class="flex items-center gap-1.5 md:gap-2.5 mb-3 shrink-0 w-full">
+      <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-xl bg-surface border border-hairline shadow-card hover:border-accent hover:bg-accent-soft hover:text-accent text-ink-mute transition-colors cursor-pointer">
         <i class="bi bi-chevron-left text-[13px] md:text-[14px]"></i>
       </button>
 
-      <div id="day-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface border border-blue-200/70 p-1.5 rounded-xl shadow-2xs overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
+      <div id="day-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface border border-hairline p-1.5 rounded-2xl shadow-card overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth"></div>
 
-      <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+      <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-xl bg-surface border border-hairline shadow-card hover:border-accent hover:bg-accent-soft hover:text-accent text-ink-mute transition-colors cursor-pointer">
         <i class="bi bi-chevron-right text-[13px] md:text-[14px]"></i>
       </button>
 
-      <button id="day-today" type="button" class="h-8 md:h-9 shrink-0 text-[11.5px] font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 rounded-lg shadow-2xs transition-colors whitespace-nowrap hidden cursor-pointer">
+      <button id="day-today" type="button" class="h-8 md:h-9 shrink-0 text-[11.5px] font-semibold text-white bg-accent hover:bg-accent-hover px-3 rounded-xl shadow-2xs transition-colors whitespace-nowrap hidden cursor-pointer">
         Today
       </button>
 
       <!-- Date Picker Button -->
       <div class="relative w-8 h-8 md:w-9 md:h-9 shrink-0">
         <button id="desktop-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
-          class="pointer-events-none w-full h-full grid place-items-center rounded-lg bg-blue-50 border border-blue-200 shadow-2xs text-blue-700 transition-colors">
+          class="pointer-events-none w-full h-full grid place-items-center rounded-xl bg-surface border border-hairline shadow-card text-accent transition-colors">
           <i class="bi bi-calendar-event text-[13.5px] md:text-[14.5px]"></i>
         </button>
         <input type="date" id="desktop-date-picker-input" aria-label="Pick a date"
@@ -32,7 +32,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
 
       <!-- Quick Add Call Button -->
-      <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+      <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
         <i class="bi bi-telephone-plus text-[13px] md:text-[14px]"></i>
         <span class="hidden sm:inline text-[12px] font-semibold">Call</span>
       </button>
@@ -42,30 +42,30 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div class="flex flex-col md:flex-row gap-3 md:gap-4 flex-1 min-h-0">
 
       <!-- LEFT: Schedule Table + Mobile Compact Calls -->
-      <div class="flex-1 bg-surface rounded-xl border border-hairline shadow-2xs overflow-hidden flex flex-col min-h-0">
-        <div id="day-clinic-filter-wrap" class="hidden px-3 py-2 border-b border-hairline bg-surface-hover/50 flex items-center justify-between gap-2 shrink-0">
-          <div id="day-clinic-filter" class="inline-flex items-center gap-1 bg-surface border border-hairline p-0.5 rounded-lg"></div>
+      <div class="flex-1 bg-surface rounded-2xl border border-hairline shadow-card overflow-hidden flex flex-col min-h-0">
+        <div id="day-clinic-filter-wrap" class="hidden px-3.5 py-2 border-b border-hairline bg-surface-hover/80 flex items-center justify-between gap-2 shrink-0">
+          <div id="day-clinic-filter" class="inline-flex items-center gap-1 bg-canvas border border-hairline p-0.5 rounded-xl"></div>
           <span id="day-clinic-filter-hint" class="text-[11px] font-medium text-ink-mute hidden sm:inline"></span>
         </div>
         <div class="overflow-y-auto flex-1 bg-surface">
 
           <table class="hidden md:table w-full text-left border-collapse">
-            <thead class="sticky top-0 bg-blue-100 border-b border-blue-200 z-10">
+            <thead class="sticky top-0 bg-accent-soft/80 border-b border-hairline z-10">
               <tr>
-                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[140px]">Time</th>
-                <th class="px-3 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[108px]">Type</th>
-                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Patient</th>
-                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase text-right w-[215px]">Actions</th>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase w-[140px]">Time</th>
+                <th class="px-3 py-2.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase w-[108px]">Type</th>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase">Patient</th>
+                <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase text-right w-[215px]">Actions</th>
               </tr>
             </thead>
             <tbody id="day-grid" class="divide-y divide-hairline"></tbody>
           </table>
 
           <div class="md:hidden flex flex-col w-full">
-            <div class="sticky top-0 bg-blue-100 border-b border-blue-200 z-10 flex items-center px-3.5 py-2 gap-2.5">
-              <div class="w-[58px] shrink-0 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Time</div>
-              <div class="flex-1 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Patient</div>
-              <div class="shrink-0 text-right text-[10px] font-bold tracking-wider text-blue-950 uppercase">Type</div>
+            <div class="sticky top-0 bg-accent-soft/80 border-b border-hairline z-10 flex items-center px-3.5 py-2 gap-2.5">
+              <div class="w-[58px] shrink-0 text-[10px] font-bold tracking-wider text-slate-600 uppercase">Time</div>
+              <div class="flex-1 text-[10px] font-bold tracking-wider text-slate-600 uppercase">Patient</div>
+              <div class="shrink-0 text-right text-[10px] font-bold tracking-wider text-slate-600 uppercase">Type</div>
             </div>
             <div id="day-mobile-list" class="divide-y divide-hairline"></div>
           </div>
@@ -73,10 +73,10 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
 
         <!-- Mobile-only Pending Calls (Compact Full-Width Vertical List) -->
-        <div class="md:hidden border-t border-amber-200 bg-amber-50/60 shrink-0 w-full">
-          <div class="px-3.5 py-1.5 bg-amber-100/80 border-b border-amber-200/80 flex items-center justify-between">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
-              <i class="bi bi-telephone-inbound-fill text-amber-700"></i> Pending Calls
+        <div class="md:hidden border-t border-hairline bg-amber-50/40 shrink-0 w-full">
+          <div class="px-3.5 py-1.5 bg-amber-50/90 border-b border-amber-200/70 flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+              <i class="bi bi-telephone-inbound-fill text-amber-600"></i> Pending Calls
             </span>
           </div>
           <div id="day-mobile-calls" class="w-full max-h-[116px] overflow-y-auto divide-y divide-hairline bg-surface"></div>
@@ -84,10 +84,10 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
 
       <!-- RIGHT: Calls Panel (Desktop Only) -->
-      <div class="hidden md:flex w-[280px] lg:w-[300px] shrink-0 flex-col bg-surface rounded-xl border border-amber-200 shadow-2xs overflow-hidden">
-        <div class="border-b border-amber-200 bg-amber-100/75 shrink-0 flex items-center justify-between px-3.5 py-2.5">
-          <div class="text-[10px] font-bold tracking-wider text-amber-950 uppercase flex items-center gap-1.5">
-            <i class="bi bi-telephone-inbound-fill text-amber-700"></i> Pending Calls
+      <div class="hidden md:flex w-[280px] lg:w-[300px] shrink-0 flex-col bg-surface rounded-2xl border border-hairline shadow-card overflow-hidden">
+        <div class="border-b border-amber-200/70 bg-amber-50/85 shrink-0 flex items-center justify-between px-4 py-2.5">
+          <div class="text-[10px] font-bold tracking-wider text-amber-900 uppercase flex items-center gap-1.5">
+            <i class="bi bi-telephone-inbound-fill text-amber-600"></i> Pending Calls
           </div>
           <div id="calls-panel-count" class="text-[10.5px] font-bold text-white bg-amber-600 px-2 py-0.5 rounded-full tnum hidden">0</div>
         </div>

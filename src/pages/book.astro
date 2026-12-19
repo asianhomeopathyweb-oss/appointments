@@ -2,10 +2,10 @@
 import AppLayout from "../layouts/AppLayout.astro";
 ---
 <AppLayout title="Book">
-  <div class="h-full flex flex-col md:flex-row overflow-hidden bg-surface-hover/50">
+  <div class="h-full flex flex-col md:flex-row overflow-hidden bg-canvas">
 
     <!-- LEFT PANEL -->
-    <div class="w-full md:w-[400px] shrink-0 bg-surface border-b md:border-b-0 md:border-r border-hairline flex flex-col md:h-full overflow-y-auto">
+    <div class="w-full md:w-[400px] shrink-0 bg-surface border-b md:border-b-0 md:border-r border-hairline shadow-card flex flex-col md:h-full overflow-y-auto">
 
       <div class="px-4 md:px-6 pt-3.5 md:pt-5 pb-4 border-b border-hairline flex flex-col gap-3.5">
         <div class="flex items-center justify-between gap-2">
@@ -81,26 +81,26 @@ import AppLayout from "../layouts/AppLayout.astro";
     </div>
 
     <!-- RIGHT PANEL -->
-    <div class="flex-1 flex flex-col md:h-full bg-surface-hover/40 overflow-hidden">
+    <div class="flex-1 flex flex-col md:h-full bg-canvas overflow-hidden">
 
-      <div class="px-3 md:px-5 py-2.5 bg-surface border-b border-hairline shrink-0">
+      <div class="px-3 md:px-5 py-2.5 bg-canvas shrink-0">
         <div class="flex items-center gap-1.5 md:gap-2 w-full max-w-[1140px] mx-auto">
-          <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-8.5 md:h-8.5 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+          <button id="day-prev" type="button" aria-label="Previous day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-xl bg-surface border border-hairline shadow-card hover:border-accent hover:bg-accent-soft hover:text-accent text-ink-mute transition-colors cursor-pointer">
             <i class="bi bi-chevron-left text-[13px]"></i>
           </button>
 
-          <div id="booking-date-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface-hover border border-blue-200/70 p-1 rounded-xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth">
+          <div id="booking-date-strip" class="flex-1 min-w-0 flex gap-1.5 bg-surface border border-hairline shadow-card p-1.5 rounded-2xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth">
             <!-- JS -->
           </div>
 
-          <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-8.5 md:h-8.5 shrink-0 grid place-items-center rounded-lg bg-surface border border-blue-200/80 shadow-2xs hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer">
+          <button id="day-next" type="button" aria-label="Next day" class="w-8 h-8 md:w-9 md:h-9 shrink-0 grid place-items-center rounded-xl bg-surface border border-hairline shadow-card hover:border-accent hover:bg-accent-soft hover:text-accent text-ink-mute transition-colors cursor-pointer">
             <i class="bi bi-chevron-right text-[13px]"></i>
           </button>
 
           <!-- Date Picker Button -->
-          <div class="relative w-8 h-8 md:w-8.5 md:h-8.5 shrink-0">
+          <div class="relative w-8 h-8 md:w-9 md:h-9 shrink-0">
             <button id="booking-date-picker-btn" type="button" tabindex="-1" aria-hidden="true"
-              class="pointer-events-none w-full h-full grid place-items-center rounded-lg bg-blue-50 border border-blue-200 shadow-2xs text-blue-700 transition-colors">
+              class="pointer-events-none w-full h-full grid place-items-center rounded-xl bg-surface border border-hairline shadow-card text-accent transition-colors">
               <i class="bi bi-calendar-event text-[13.5px]"></i>
             </button>
             <input type="date" id="booking-date-picker-input" aria-label="Pick a date"
@@ -110,8 +110,8 @@ import AppLayout from "../layouts/AppLayout.astro";
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-3 md:px-5 py-2 md:py-2.5">
-        <div class="w-full max-w-[1140px] mx-auto bg-surface rounded-xl border border-hairline shadow-2xs p-3 md:p-3.5">
+      <div class="flex-1 overflow-y-auto px-3 md:px-5 pb-3 md:pb-4">
+        <div class="w-full max-w-[1140px] mx-auto bg-surface rounded-2xl border border-hairline shadow-card p-3.5 md:p-4">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
               <span class="text-[13px] md:text-[13.5px] font-bold text-ink tracking-tight">Available Slots</span>

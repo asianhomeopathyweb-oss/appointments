@@ -1,77 +1,110 @@
 ---
 const { path = '/' } = Astro.props;
+
+const isActive = (href) => path === href;
+const navCls = (href, customInactive = 'text-slate-300 hover:bg-white/[0.07] hover:text-white') =>
+  `relative group flex items-center gap-2.5 h-9 rounded-lg text-[13px] transition-all ${
+    isActive(href)
+      ? 'pl-3.5 pr-2.5 bg-emerald-400/15 text-white font-semibold border border-emerald-400/25 shadow-2xs'
+      : `px-2.5 ${customInactive}`
+  }`;
+const iconCls = (href, defaultTone = 'text-slate-400 group-hover:text-emerald-300') =>
+  `text-[14px] transition-colors ${isActive(href) ? 'text-emerald-300' : defaultTone}`;
+const btnCls =
+  'group flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-all text-slate-300 hover:bg-white/[0.07] hover:text-white w-full text-left';
 ---
 
 <!-- Desktop Sidebar -->
-<aside class="hidden md:flex w-[196px] flex-col border-r border-blue-900 bg-blue-950 text-white overflow-y-auto shrink-0">
+<aside class="hidden md:flex w-[204px] flex-col border-r border-sidebar-border bg-sidebar text-white overflow-y-auto shrink-0">
+  <!-- Brand Strip (aligns with 46px header) -->
+  <div class="h-[46px] px-3 border-b border-sidebar-border flex items-center gap-2.5 shrink-0">
+    <div class="w-7 h-7 rounded-lg bg-emerald-400/15 border border-emerald-400/30 grid place-items-center text-emerald-300 shrink-0">
+      <i class="bi bi-calendar2-heart text-[14px]"></i>
+    </div>
+    <div class="min-w-0 leading-tight">
+      <div class="text-[12.5px] font-bold tracking-tight text-white truncate">Asian Homeocare</div>
+      <div class="text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300/85">Appointments</div>
+    </div>
+  </div>
+
   <!-- Clinic Switcher (Sidebar) -->
-  <div id="clinic-switcher-slot-sidebar" data-admin-only="true" class="px-2.5 pt-2.5 pb-1.5 relative"></div>
+  <div id="clinic-switcher-slot-sidebar" data-admin-only="true" class="px-2.5 pt-2.5 pb-1 relative"></div>
 
-  <nav class="flex flex-col gap-1 px-2 py-1.5 flex-1" aria-label="Main">
+  <nav class="flex flex-col gap-1 px-2 py-2 flex-1" aria-label="Main">
     <!-- Dashboard (Admin Only) -->
-    <a href="/dashboard" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/dashboard' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-grid text-[14px]"></i> <span>Dashboard</span>
+    <a href="/dashboard" data-admin-only="true" class={navCls('/dashboard')}>
+      {isActive('/dashboard') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-grid ${iconCls('/dashboard')}`}></i> <span>Dashboard</span>
     </a>
 
-    <a href="/day" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/day' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-calendar3 text-[14px]"></i> <span>Day</span>
+    <a href="/day" class={navCls('/day')}>
+      {isActive('/day') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-calendar3 ${iconCls('/day')}`}></i> <span>Day</span>
     </a>
-    <a href="/book" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/book' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-plus-square text-[14px]"></i> <span>Book</span>
+    <a href="/book" class={navCls('/book')}>
+      {isActive('/book') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-plus-square ${iconCls('/book')}`}></i> <span>Book</span>
     </a>
-    <a href="/patients" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/patients' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-people text-[14px]"></i> <span>Patients</span>
+    <a href="/patients" class={navCls('/patients')}>
+      {isActive('/patients') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-people ${iconCls('/patients')}`}></i> <span>Patients</span>
     </a>
-    <a href="/followups" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/followups' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-arrow-repeat text-[14px]"></i> <span>Follow-ups</span>
+    <a href="/followups" class={navCls('/followups')}>
+      {isActive('/followups') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-arrow-repeat ${iconCls('/followups')}`}></i> <span>Follow-ups</span>
     </a>
-    <a href="/calls" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/calls' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-telephone text-[14px]"></i> <span>Calls</span>
+    <a href="/calls" class={navCls('/calls')}>
+      {isActive('/calls') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-telephone ${iconCls('/calls')}`}></i> <span>Calls</span>
     </a>
 
     <!-- Divider -->
-    <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
+    <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
     <!-- Ecosystem Links & Actions -->
-    <button id="sidebar-billing-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-      <i class="bi bi-receipt text-[14px]"></i> <span>Create Invoice</span>
+    <button id="sidebar-billing-btn" type="button" class={btnCls}>
+      <i class="bi bi-receipt text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Create Invoice</span>
     </button>
 
-    <button id="sidebar-payment-in-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-      <i class="bi bi-cash-coin text-[14px]"></i> <span>Payment-In</span>
+    <button id="sidebar-payment-in-btn" type="button" class={btnCls}>
+      <i class="bi bi-cash-coin text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Payment-In</span>
     </button>
 
     <!-- Pharmacy Section -->
-    <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
-    <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-200/70">Pharmacy</div>
-    <button id="sidebar-pharmacy-stock-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-      <i class="bi bi-capsule text-[14px]"></i> <span>Stock</span>
+    <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
+    <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-emerald-300/75">Pharmacy</div>
+    <button id="sidebar-pharmacy-stock-btn" type="button" class={btnCls}>
+      <i class="bi bi-capsule text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Stock</span>
     </button>
-    <button id="sidebar-pharmacy-order-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-      <i class="bi bi-cart3 text-[14px]"></i> <span>Orders</span>
+    <button id="sidebar-pharmacy-order-btn" type="button" class={btnCls}>
+      <i class="bi bi-cart3 text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Orders</span>
     </button>
 
     <!-- Divider -->
-    <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
+    <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
     <!-- Admin Only Links -->
-    <a href="/reports" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/reports' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-bar-chart text-[14px]"></i> <span>Reports</span>
+    <a href="/reports" data-admin-only="true" class={navCls('/reports')}>
+      {isActive('/reports') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-bar-chart ${iconCls('/reports')}`}></i> <span>Reports</span>
     </a>
-    <a href="/activity" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/activity' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-clock-history text-[14px]"></i> <span>Activity</span>
+    <a href="/activity" data-admin-only="true" class={navCls('/activity')}>
+      {isActive('/activity') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-clock-history ${iconCls('/activity')}`}></i> <span>Activity</span>
     </a>
-    <a href="/settings" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/settings' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-gear text-[14px]"></i> <span>Settings</span>
+    <a href="/settings" data-admin-only="true" class={navCls('/settings')}>
+      {isActive('/settings') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-gear ${iconCls('/settings')}`}></i> <span>Settings</span>
     </a>
-    <a href="/admin-map-clinics" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/admin-map-clinics' ? 'bg-blue-800/80 text-white font-semibold' : 'text-amber-200/90 hover:bg-blue-900/80 hover:text-white'}`}>
-      <i class="bi bi-arrow-left-right text-[14px]"></i> <span>Map Clinics (Temp)</span>
+    <a href="/admin-map-clinics" data-admin-only="true" class={navCls('/admin-map-clinics', 'text-amber-200/90 hover:bg-white/[0.07] hover:text-white')}>
+      {isActive('/admin-map-clinics') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-arrow-left-right ${iconCls('/admin-map-clinics', 'text-amber-300/90')}`}></i> <span>Map Clinics (Temp)</span>
     </a>
   </nav>
 
   <!-- Desktop Logout -->
-  <div class="px-2 py-2 border-t border-blue-800/70 mt-auto">
-    <button id="logout-desktop" type="button" class="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] text-rose-200 hover:bg-rose-500/20 hover:text-white transition-colors font-medium">
+  <div class="px-2.5 py-2.5 border-t border-sidebar-border mt-auto">
+    <button id="logout-desktop" type="button" class="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] text-rose-200 bg-rose-500/10 hover:bg-rose-500 hover:text-white border border-rose-400/20 hover:border-rose-500 transition-all font-medium">
       <i class="bi bi-box-arrow-right text-[14px]"></i> <span>Sign Out</span>
     </button>
   </div>
@@ -79,79 +112,98 @@ const { path = '/' } = Astro.props;
 
 <!-- Mobile Drawer -->
 <div id="mobile-drawer" class="fixed inset-0 z-40 hidden">
-  <div id="mobile-drawer-backdrop" class="absolute inset-0 bg-black/50 opacity-0 transition-opacity duration-300"></div>
-  <aside id="mobile-drawer-panel" class="absolute inset-y-0 left-0 w-[260px] bg-blue-950 text-white border-r border-blue-900 -translate-x-full transition-transform duration-300 flex flex-col">
-    <div class="flex items-center justify-between h-[52px] px-4 border-b border-blue-800/70 shrink-0">
-      <span class="font-semibold text-[14px] text-white">Menu</span>
-      <button id="mobile-drawer-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-blue-900/80 text-blue-100/85 hover:text-white">
-        <i class="bi bi-x-lg text-[16px]"></i>
+  <div id="mobile-drawer-backdrop" class="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px] opacity-0 transition-opacity duration-300"></div>
+  <aside id="mobile-drawer-panel" class="absolute inset-y-0 left-0 w-[264px] bg-sidebar text-white border-r border-sidebar-border -translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="flex items-center justify-between h-[46px] px-3.5 border-b border-sidebar-border shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-emerald-400/15 border border-emerald-400/30 grid place-items-center text-emerald-300 shrink-0">
+          <i class="bi bi-calendar2-heart text-[14px]"></i>
+        </div>
+        <div class="min-w-0 leading-tight">
+          <div class="text-[12.5px] font-bold tracking-tight text-white truncate">Asian Homeocare</div>
+          <div class="text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300/85">Appointments</div>
+        </div>
+      </div>
+      <button id="mobile-drawer-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+        <i class="bi bi-x-lg text-[15px]"></i>
       </button>
     </div>
-    <nav class="flex flex-col gap-1 px-2 py-2 flex-1 overflow-y-auto" aria-label="Mobile Main">
+
+    <nav class="flex flex-col gap-1 px-2.5 py-2.5 flex-1 overflow-y-auto" aria-label="Mobile Main">
       <!-- Dashboard (Admin Only - Mobile) -->
-      <a href="/dashboard" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/dashboard' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-grid text-[14px]"></i> <span>Dashboard</span>
+      <a href="/dashboard" data-admin-only="true" class={navCls('/dashboard')}>
+        {isActive('/dashboard') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-grid ${iconCls('/dashboard')}`}></i> <span>Dashboard</span>
       </a>
 
-      <a href="/day" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/day' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-calendar3 text-[14px]"></i> <span>Day</span>
+      <a href="/day" class={navCls('/day')}>
+        {isActive('/day') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-calendar3 ${iconCls('/day')}`}></i> <span>Day</span>
       </a>
-      <a href="/book" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/book' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-plus-square text-[14px]"></i> <span>Book</span>
+      <a href="/book" class={navCls('/book')}>
+        {isActive('/book') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-plus-square ${iconCls('/book')}`}></i> <span>Book</span>
       </a>
-      <a href="/patients" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/patients' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-people text-[14px]"></i> <span>Patients</span>
+      <a href="/patients" class={navCls('/patients')}>
+        {isActive('/patients') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-people ${iconCls('/patients')}`}></i> <span>Patients</span>
       </a>
-      <a href="/followups" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/followups' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-arrow-repeat text-[14px]"></i> <span>Follow-ups</span>
+      <a href="/followups" class={navCls('/followups')}>
+        {isActive('/followups') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-arrow-repeat ${iconCls('/followups')}`}></i> <span>Follow-ups</span>
       </a>
-      <a href="/calls" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/calls' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-telephone text-[14px]"></i> <span>Calls</span>
+      <a href="/calls" class={navCls('/calls')}>
+        {isActive('/calls') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-telephone ${iconCls('/calls')}`}></i> <span>Calls</span>
       </a>
 
       <!-- Divider (Mobile) -->
-      <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
+      <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
       <!-- Ecosystem Links (Mobile) -->
-      <button id="mobile-billing-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-        <i class="bi bi-receipt text-[14px]"></i> <span>Create Invoice</span>
+      <button id="mobile-billing-btn" type="button" class={btnCls}>
+        <i class="bi bi-receipt text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Create Invoice</span>
       </button>
 
-      <button id="mobile-payment-in-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-        <i class="bi bi-cash-coin text-[14px]"></i> <span>Payment-In</span>
+      <button id="mobile-payment-in-btn" type="button" class={btnCls}>
+        <i class="bi bi-cash-coin text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Payment-In</span>
       </button>
 
       <!-- Pharmacy Section (Mobile) -->
-      <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
-      <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-200/70">Pharmacy</div>
-      <button id="mobile-pharmacy-stock-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-        <i class="bi bi-capsule text-[14px]"></i> <span>Stock</span>
+      <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
+      <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-emerald-300/75">Pharmacy</div>
+      <button id="mobile-pharmacy-stock-btn" type="button" class={btnCls}>
+        <i class="bi bi-capsule text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Stock</span>
       </button>
-      <button id="mobile-pharmacy-order-btn" type="button" class="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors text-blue-100/85 hover:bg-blue-900/80 hover:text-white w-full text-left">
-        <i class="bi bi-cart3 text-[14px]"></i> <span>Orders</span>
+      <button id="mobile-pharmacy-order-btn" type="button" class={btnCls}>
+        <i class="bi bi-cart3 text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Orders</span>
       </button>
 
       <!-- Divider (Mobile) -->
-      <div class="h-px bg-blue-800/70 my-1.5 mx-1.5"></div>
+      <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
       <!-- Admin Only Links (Mobile) -->
-      <a href="/reports" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/reports' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-bar-chart text-[14px]"></i> <span>Reports</span>
+      <a href="/reports" data-admin-only="true" class={navCls('/reports')}>
+        {isActive('/reports') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-bar-chart ${iconCls('/reports')}`}></i> <span>Reports</span>
       </a>
-      <a href="/activity" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/activity' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-clock-history text-[14px]"></i> <span>Activity</span>
+      <a href="/activity" data-admin-only="true" class={navCls('/activity')}>
+        {isActive('/activity') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-clock-history ${iconCls('/activity')}`}></i> <span>Activity</span>
       </a>
-      <a href="/settings" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/settings' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-gear text-[14px]"></i> <span>Settings</span>
+      <a href="/settings" data-admin-only="true" class={navCls('/settings')}>
+        {isActive('/settings') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-gear ${iconCls('/settings')}`}></i> <span>Settings</span>
       </a>
-      <a href="/admin-map-clinics" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/admin-map-clinics' ? 'bg-blue-800/80 text-white font-semibold' : 'text-amber-200/90 hover:bg-blue-900/80 hover:text-white'}`}>
-        <i class="bi bi-arrow-left-right text-[14px]"></i> <span>Map Clinics (Temp)</span>
+      <a href="/admin-map-clinics" data-admin-only="true" class={navCls('/admin-map-clinics', 'text-amber-200/90 hover:bg-white/[0.07] hover:text-white')}>
+        {isActive('/admin-map-clinics') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-arrow-left-right ${iconCls('/admin-map-clinics', 'text-amber-300/90')}`}></i> <span>Map Clinics (Temp)</span>
       </a>
     </nav>
 
     <!-- Mobile Logout -->
-    <div class="px-2 py-2 border-t border-blue-800/70">
-      <button id="logout-mobile" type="button" class="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] text-rose-200 hover:bg-rose-500/20 hover:text-white transition-colors font-medium">
+    <div class="px-2.5 py-2.5 border-t border-sidebar-border">
+      <button id="logout-mobile" type="button" class="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] text-rose-200 bg-rose-500/10 hover:bg-rose-500 hover:text-white border border-rose-400/20 hover:border-rose-500 transition-all font-medium">
         <i class="bi bi-box-arrow-right text-[14px]"></i> <span>Sign Out</span>
       </button>
     </div>

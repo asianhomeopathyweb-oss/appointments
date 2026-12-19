@@ -157,11 +157,15 @@ function renderAppointmentList() {
   const showClinicBadge = state.sharedClinicIds.length > 1;
   list.innerHTML = rangeAppts
     .map((a, idx) => {
+      const isNoMed = a.status === 'cancelled' && a.cancelledReason === 'no_medicine';
       const statusCls = a.status === 'seen'
         ? 'bg-emerald-100 text-emerald-700'
-        : a.status === 'cancelled'
-          ? 'bg-red-100 text-red-700'
-          : 'bg-surface-hover text-ink-mute';
+        : isNoMed
+          ? 'bg-slate-200 text-slate-700'
+          : a.status === 'cancelled'
+            ? 'bg-red-100 text-red-700'
+            : 'bg-surface-hover text-ink-mute';
+      const statusText = isNoMed ? 'No Med' : a.status;
       const newBadge = a.type === 'new'
         ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-600 text-white">New</span>`
         : '';
@@ -181,7 +185,7 @@ function renderAppointmentList() {
             ${clinicBadge}
             ${newBadge}
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.mode === 'call' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'}">${esc(a.mode || 'Visit')}</span>
-            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${statusCls}">${esc(a.status)}</span>
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${statusCls}">${esc(statusText)}</span>
           </div>
         </div>
       </div>`;

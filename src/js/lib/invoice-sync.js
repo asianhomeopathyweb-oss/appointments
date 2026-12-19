@@ -6,6 +6,7 @@ import {
   collection,
   query,
   where,
+  getDocs,
   onSnapshot,
   doc,
   updateDoc
@@ -37,58 +38,149 @@ export function startInvoiceSync(clinicIdOrIds, getAppointments, options = {}) {
   let unsubs = [];
   const invoicesById = new Map();
   const inFlightKeys = new Set();
+  const checkedPatientKeys = new Set();
+
+  async function tagAppointmentWithInvoice(target, invoiceNumber) {
+    const existingNotes = target.notes || '';
+    if (existingNotes.includes(`Invoice: ${invoiceNumber}`)) return;
+
+    const flightKey = `${target.id}::${invoiceNumber}`;
+    if (inFlightKeys.has(flightKey)) return;
+
+    const cleanNotes = existingNotes
+      .replace(/Invoice:\s*\S+/g, '')
+      .replace(/\[No Bill\]/g, '')
+      .trim();
+    const newNotes = (cleanNotes + ` Invoice: ${invoiceNumber}`).trim();
+
+    inFlightKeys.add(flightKey);
+    try {
+      await updateDoc(doc(db, 'appointments', target.id), {
+        notes: newNotes
+      });
+    } catch (err) {
+      console.error('[invoice-sync] failed to tag appointment', target.id, err);
+    } finally {
+      inFlightKeys.delete(flightKey);
+    }
+  }
+
+  function isWithinDaysAfter(laterISO, baseISO, maxDays = 7) {
+    if (!laterISO || !baseISO || laterISO < baseISO) return false;
+    const d1 = new Date(`${baseISO}T00:00:00`);
+    const d2 = new Date(`${laterISO}T00:00:00`);
+    const diff = (d2.getTime() - d1.getTime()) / 86400000;
+    return diff >= 0 && diff <= maxDays;
+  }
+
+  async function reconcileUnbilledByPatient(appointments) {
+    const unbilled = appointments.filter((a) => {
+      if (!a || a.deleted === true) return false;
+      if (a.status !== 'seen') return false;
+      if (!a.patientId || !a.date) return false;
+      const notes = a.notes || '';
+      if (notes.includes('Invoice:') || notes.includes('[No Bill]')) return false;
+      return !checkedPatientKeys.has(`${a.id}::${a.date}`);
+    });
+
+    if (unbilled.length === 0) return;
+
+    const patientIds = [...new Set(unbilled.map((a) => a.patientId))];
+    for (const a of unbilled) {
+      checkedPatientKeys.add(`${a.id}::${a.date}`);
+    }
+
+    await Promise.all(patientIds.map(async (pid) => {
+      try {
+        const [invSnap, apptSnap] = await Promise.all([
+          getDocs(query(collection(db, 'invoices'), where('patientId', '==', pid))),
+          getDocs(query(collection(db, 'appointments'), where('patientId', '==', pid)))
+        ]);
+
+        const patientInvs = invSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((inv) => {
+            if (!inv || inv.deleted === true || !inv.invoiceDate) return false;
+            if (inv.clinicId && !clinicIds.includes(inv.clinicId)) return false;
+            return true;
+          });
+
+        if (patientInvs.length === 0) return;
+
+        const activeDatesWithOtherVisits = new Set(
+          apptSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((x) => x.deleted !== true && x.status !== 'cancelled' && x.date)
+            .map((x) => `${x.id}::${x.date}`)
+        );
+
+        const patientUnbilledOnDay = unbilled.filter((a) => a.patientId === pid);
+        for (const appt of patientUnbilledOnDay) {
+          const sameDay = patientInvs.filter((inv) => inv.invoiceDate === appt.date);
+          let chosen = sameDay.find((inv) => !inv.clinicId || inv.clinicId === appt.clinicId) || sameDay[0];
+
+          if (!chosen) {
+            const laterCandidates = patientInvs
+              .filter((inv) => {
+                if (!isWithinDaysAfter(inv.invoiceDate, appt.date, 7)) return false;
+                // Avoid stealing an invoice belonging to another active visit on that later invoiceDate.
+                for (const key of activeDatesWithOtherVisits) {
+                  const [otherId, otherDate] = key.split('::');
+                  if (otherId !== appt.id && otherDate === inv.invoiceDate) return false;
+                }
+                return true;
+              })
+              .sort((a, b) => (a.invoiceDate || '').localeCompare(b.invoiceDate || ''));
+            chosen = laterCandidates.find((inv) => !inv.clinicId || inv.clinicId === appt.clinicId) || laterCandidates[0];
+          }
+
+          if (chosen) {
+            const invoiceNumber = chosen.invoiceNumber || chosen.id;
+            if (invoiceNumber) {
+              await tagAppointmentWithInvoice(appt, invoiceNumber);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[invoice-sync] patient fallback lookup failed:', pid, err);
+      }
+    }));
+  }
 
   async function reconcile() {
     const appointments = getAppointments();
-    if (!Array.isArray(appointments) || appointments.length === 0 || invoicesById.size === 0) return;
+    if (!Array.isArray(appointments) || appointments.length === 0) return;
 
-    for (const inv of invoicesById.values()) {
-      if (!inv || inv.deleted === true) continue;
-      if (!inv.patientId || !inv.invoiceDate) continue;
+    if (invoicesById.size > 0) {
+      for (const inv of invoicesById.values()) {
+        if (!inv || inv.deleted === true) continue;
+        if (!inv.patientId || !inv.invoiceDate) continue;
 
-      const invoiceNumber = inv.invoiceNumber || inv.id;
-      if (!invoiceNumber) continue;
+        const invoiceNumber = inv.invoiceNumber || inv.id;
+        if (!invoiceNumber) continue;
 
-      const matches = appointments.filter((a) => {
-        if (!a || a.deleted === true) return false;
-        if (a.status !== 'seen' && a.status !== 'booked') return false;
-        if (a.patientId !== inv.patientId) return false;
-        if (a.date !== inv.invoiceDate) return false;
-        if (a.clinicId && inv.clinicId && a.clinicId !== inv.clinicId) {
-          // Match across shared twin clinics (e.g. UBL <-> DWR) when both are active.
-          if (!(clinicIds.length > 1 && clinicIds.includes(a.clinicId) && clinicIds.includes(inv.clinicId))) {
-            return false;
+        const matches = appointments.filter((a) => {
+          if (!a || a.deleted === true) return false;
+          if (a.status !== 'seen' && a.status !== 'booked') return false;
+          if (a.patientId !== inv.patientId) return false;
+          if (a.date !== inv.invoiceDate) return false;
+          if (a.clinicId && inv.clinicId && a.clinicId !== inv.clinicId) {
+            // Match across shared twin clinics (e.g. UBL <-> DWR) when both are active.
+            if (!(clinicIds.length > 1 && clinicIds.includes(a.clinicId) && clinicIds.includes(inv.clinicId))) {
+              return false;
+            }
           }
-        }
-        return true;
-      });
-
-      if (matches.length === 0) continue;
-
-      const target = pickMatch(matches, inv.clinicId, inv.createdAt);
-      const existingNotes = target.notes || '';
-      if (existingNotes.includes(`Invoice: ${invoiceNumber}`)) continue;
-
-      const flightKey = `${target.id}::${invoiceNumber}`;
-      if (inFlightKeys.has(flightKey)) continue;
-
-      const cleanNotes = existingNotes
-        .replace(/Invoice:\s*\S+/g, '')
-        .replace(/\[No Bill\]/g, '')
-        .trim();
-      const newNotes = (cleanNotes + ` Invoice: ${invoiceNumber}`).trim();
-
-      inFlightKeys.add(flightKey);
-      try {
-        await updateDoc(doc(db, 'appointments', target.id), {
-          notes: newNotes
+          return true;
         });
-      } catch (err) {
-        console.error('[invoice-sync] failed to tag appointment', target.id, err);
-      } finally {
-        inFlightKeys.delete(flightKey);
+
+        if (matches.length === 0) continue;
+
+        const target = pickMatch(matches, inv.clinicId, inv.createdAt);
+        await tagAppointmentWithInvoice(target, invoiceNumber);
       }
     }
+
+    await reconcileUnbilledByPatient(appointments);
   }
 
   function subscribeInvoices() {

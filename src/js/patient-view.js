@@ -448,6 +448,9 @@ function apptStatusInfo(a, today) {
       : { label: 'Visited · Unbilled', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
   }
   if (status === 'cancelled') {
+    if (a.cancelledReason === 'no_medicine') {
+      return { label: 'Enquiry · No Medicine', cls: 'bg-slate-100 text-slate-700 border-slate-300' };
+    }
     const reason = a.cancelledReason === 'no_show'
       ? 'No show'
       : a.cancelledReason === 'patient'

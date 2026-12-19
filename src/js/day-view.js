@@ -3,7 +3,7 @@
 // ============================================================
 
 import { esc } from './lib/format.js';
-import { me } from './lib/auth-guards.js';
+import { me, isAdmin } from './lib/auth-guards.js';
 import {
   getActiveClinicId,
   getClinic,
@@ -93,7 +93,7 @@ function readQueryParams() {
   const d = p.get('date');
   if (d) state.dateISO = d;
   const c = p.get('clinic');
-  if (c && state.sharedClinicIds.length > 1) {
+  if (c && isAdmin() && state.sharedClinicIds.length > 1) {
     if (c === 'all' || state.sharedClinicIds.includes(c)) {
       state.viewClinicFilter = c;
     }
@@ -125,7 +125,7 @@ function renderClinicFilter() {
   const hint = $('#day-clinic-filter-hint');
   if (!wrap || !root) return;
 
-  if (state.sharedClinicIds.length <= 1) {
+  if (state.sharedClinicIds.length <= 1 || !isAdmin()) {
     wrap.classList.add('hidden');
     return;
   }
@@ -401,20 +401,25 @@ function renderGrid() {
         const status = a.status || 'booked';
         const isSeen = status === 'seen';
         const isCancelled = status === 'cancelled';
+        const isNoMed = isCancelled && a.cancelledReason === 'no_medicine';
         const hasInvoice = a.notes && (a.notes.includes('Invoice:') || a.notes.includes('[No Bill]'));
 
-        const rowTint = isCancelled
-          ? 'bg-rose-50/45 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400'
-          : isSeen
-            ? (hasInvoice
-                ? 'bg-emerald-50/35 hover:bg-emerald-50/70 border-l-[3px] border-l-emerald-500'
-                : 'bg-amber-50/45 hover:bg-amber-50/80 border-l-[3px] border-l-amber-500')
-            : (a.mode === 'call'
-                ? 'bg-pink-50/30 hover:bg-pink-50/65 border-l-[3px] border-l-pink-400'
-                : 'bg-surface hover:bg-blue-50/55 border-l-[3px] border-l-blue-500');
+        const rowTint = isNoMed
+          ? 'bg-slate-100/75 hover:bg-slate-100 border-l-[3px] border-l-slate-400'
+          : isCancelled
+            ? 'bg-rose-50/45 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400'
+            : isSeen
+              ? (hasInvoice
+                  ? 'bg-emerald-50/35 hover:bg-emerald-50/70 border-l-[3px] border-l-emerald-500'
+                  : 'bg-amber-50/45 hover:bg-amber-50/80 border-l-[3px] border-l-amber-500')
+              : (a.mode === 'call'
+                  ? 'bg-pink-50/30 hover:bg-pink-50/65 border-l-[3px] border-l-pink-400'
+                  : 'bg-surface hover:bg-blue-50/55 border-l-[3px] border-l-blue-500');
 
         let statusBadge = '';
-        if (isCancelled) {
+        if (isNoMed) {
+          statusBadge = `<span class="px-2.5 py-1 rounded-full bg-slate-200/85 text-slate-700 border border-slate-300 text-[10px] md:text-[11px] font-bold uppercase tracking-wide inline-flex items-center gap-1"><i class="bi bi-dash-circle"></i> No Med · Not Counted</span>`;
+        } else if (isCancelled) {
           statusBadge = `<span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200/80 text-[10px] md:text-[11px] font-bold uppercase tracking-wide">Cancelled</span>`;
         } else if (isSeen) {
           statusBadge = hasInvoice
@@ -455,7 +460,7 @@ function renderGrid() {
                 <span class="px-2 py-0.5 rounded-md ${modePillCls} text-[9px] font-bold uppercase tracking-wider">${a.mode || 'Visit'}</span>
               </div>
             </td>
-            <td class="px-4 py-2.5 text-[13.5px] md:text-[14px] font-bold text-ink group-hover:text-blue-700 transition-colors ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
+            <td class="px-4 py-2.5 text-[13.5px] md:text-[14px] font-bold text-ink group-hover:text-blue-700 transition-colors ${isNoMed ? 'opacity-70 line-through text-slate-600' : isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
               ${esc(a.patientName)}
             </td>
             <td class="px-4 py-2.5 text-right whitespace-nowrap">
@@ -470,14 +475,16 @@ function renderGrid() {
             </div>
             <div class="flex-1 min-w-0 flex items-center gap-1.5">
               ${apptClinicPill}
-              <span class="text-[13.5px] font-bold text-ink group-hover:text-blue-700 transition-colors truncate ${isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
+              <span class="text-[13.5px] font-bold text-ink group-hover:text-blue-700 transition-colors truncate ${isNoMed ? 'opacity-70 line-through text-slate-600' : isCancelled ? 'opacity-60 line-through text-rose-900' : ''}">
                 ${esc(a.patientName)}
               </span>
             </div>
             <div class="shrink-0 flex items-center gap-1">
-               ${isCancelled
-                 ? `<button data-action="rebook" data-id="${a.id}" class="px-2 py-1 rounded-md bg-rose-600 text-white text-[9px] font-bold uppercase tracking-wider shadow-sm hover:bg-rose-700 transition-colors">Re-book</button>`
-                 : isSeen
+               ${isNoMed
+                 ? `<span class="px-2 py-0.5 rounded-md bg-slate-200/85 text-slate-700 border border-slate-300 text-[9px] font-bold uppercase tracking-wider">No Med</span>`
+                 : isCancelled
+                   ? `<button data-action="rebook" data-id="${a.id}" class="px-2 py-1 rounded-md bg-rose-600 text-white text-[9px] font-bold uppercase tracking-wider shadow-sm hover:bg-rose-700 transition-colors">Re-book</button>`
+                   : isSeen
                    ? (hasInvoice
                        ? `<span class="px-2 py-1 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1"><i class="bi bi-check-circle-fill"></i> Done</span>`
                        : `<span class="px-2 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i> Unpaid</span>`)
@@ -1284,7 +1291,7 @@ async function cancelAppointmentWithReason(appt, reason, { addReminder = false, 
     });
   }
 
-  showToast('Appointment cancelled', 'success');
+  showToast(reason === 'no_medicine' ? 'Marked as Enquiry / No Medicine' : 'Appointment cancelled', 'success');
   closeRowModal();
 }
 

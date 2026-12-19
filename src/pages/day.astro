@@ -313,12 +313,15 @@ import AppLayout from '../layouts/AppLayout.astro';
 
     <div id="ra-panel-cancel" class="hidden p-4">
       <div class="text-[11px] font-semibold uppercase tracking-wider text-rose-700 mb-3">Why cancel?</div>
-      <div class="grid grid-cols-2 gap-2 mb-3.5">
+      <div class="grid grid-cols-2 gap-2 mb-2.5">
         <button type="button" data-reason="patient" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Patient cancelled</button>
         <button type="button" data-reason="no_show" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">No show</button>
         <button type="button" data-reason="clinic" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Clinic cancelled</button>
         <button type="button" data-reason="rescheduled" class="h-9 rounded-lg text-[12px] font-semibold bg-surface-hover border border-hairline hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 transition-colors">Rescheduled</button>
       </div>
+      <button type="button" data-reason="no_medicine" class="w-full h-9 mb-3.5 rounded-lg text-[12px] font-semibold bg-slate-100 border border-slate-300 text-slate-700 hover:bg-slate-200 transition-colors flex items-center justify-center gap-1.5">
+        <i class="bi bi-journal-x"></i> Enquiry / No Medicine <span class="text-[10.5px] font-normal text-slate-500">(Not counted)</span>
+      </button>
 
       <div id="ra-noshow-reminder-box" class="hidden mb-3.5 p-3 rounded-lg border border-amber-200 bg-amber-50/70">
         <label class="flex items-start gap-2 cursor-pointer">

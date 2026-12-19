@@ -5,7 +5,7 @@
 // ============================================================
 
 import { me, isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml, clinicCode } from './lib/clinic-context.js';
+import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml, clinicCode, clinicName } from './lib/clinic-context.js';
 import { get as getAppointment, updateStatus, reschedule as rescheduleAppt, updateAppointment, softDelete } from './appointments.js';
 import {
   FOLLOWUP_CATEGORIES,
@@ -30,6 +30,7 @@ const state = {
   clinicId: null,
   sharedClinicIds: [],
   schedule: null,
+  editSchedule: null,
   pendingFollowup: null,
   cancelReason: null,
   saving: false,
@@ -93,7 +94,8 @@ function renderHeader() {
   setText('#appt-slot', fmtSlot(a.slot));
   setText('#appt-type', a.type === 'new' ? 'New' : 'Follow-up');
   setText('#appt-mode', a.mode === 'call' ? 'Call' : 'Visit');
-  setText('#appt-status', a.status || 'booked');
+  const isNoMed = a.status === 'cancelled' && a.cancelledReason === 'no_medicine';
+  setText('#appt-status', isNoMed ? 'Enquiry · No Medicine (Not Counted)' : (a.status || 'booked'));
 
   const nameLink = $('#appt-patient');
   if (nameLink && a.patientId) {
@@ -109,6 +111,7 @@ function renderHeader() {
   if (statusEl) {
     statusEl.className = 'text-[11px] font-bold uppercase tracking-wider mt-0.5 ' +
       (a.status === 'seen' ? 'text-emerald-700'
+        : isNoMed ? 'text-slate-600'
         : a.status === 'cancelled' ? 'text-rose-600'
         : 'text-sky-700');
   }
@@ -407,7 +410,31 @@ function openEditModal() {
     name: appt.patientName || '',
     phone: appt.patientPhone || ''
   };
+  state.editSchedule = state.schedule;
   state.editSaving = false;
+
+  const origClinicId = appt.clinicId || state.clinicId;
+  const clinicWrap = $('#ea-clinic-wrap');
+  const clinicSel = $('#ea-clinic');
+  const clinicLockNote = $('#ea-clinic-lock-note');
+  const hasInvoice = Boolean(appt.notes && appt.notes.includes('Invoice:'));
+
+  if (clinicWrap && clinicSel) {
+    if (state.sharedClinicIds.length > 1) {
+      clinicWrap.classList.remove('hidden');
+      clinicSel.innerHTML = state.sharedClinicIds
+        .map((cid) => `<option value="${esc(cid)}">${esc(clinicCode(cid))} — ${esc(clinicName(cid))}</option>`)
+        .join('');
+      clinicSel.value = state.sharedClinicIds.includes(origClinicId) ? origClinicId : state.sharedClinicIds[0];
+      clinicSel.disabled = hasInvoice;
+      if (clinicLockNote) clinicLockNote.classList.toggle('hidden', !hasInvoice);
+    } else {
+      clinicWrap.classList.add('hidden');
+      clinicSel.innerHTML = `<option value="${esc(origClinicId)}" selected>${esc(clinicName(origClinicId))}</option>`;
+      clinicSel.disabled = true;
+      if (clinicLockNote) clinicLockNote.classList.add('hidden');
+    }
+  }
 
   const patientIn = $('#ea-patient');
   const resultsEl = $('#ea-patient-results');
@@ -453,7 +480,15 @@ async function populateEditSlots() {
   const slotSelect = $('#ea-slot');
   if (!appt || !dateInput || !slotSelect) return;
 
-  if (!state.schedule) {
+  const pickedClinicId = ($('#ea-clinic') && !$('#ea-clinic-wrap')?.classList.contains('hidden'))
+    ? ($('#ea-clinic').value || state.clinicId)
+    : state.clinicId;
+  const targetSchedule = pickedClinicId === state.clinicId
+    ? state.schedule
+    : (state.editSchedule || await loadSchedule(pickedClinicId));
+  state.editSchedule = targetSchedule;
+
+  if (!targetSchedule) {
     slotSelect.innerHTML = appt.slot
       ? `<option value="${esc(appt.slot)}" selected>${esc(fmtSlot(appt.slot))}</option>`
       : `<option value="">No schedule</option>`;
@@ -464,14 +499,14 @@ async function populateEditSlots() {
   const reqId = ++editSlotRequestId;
   const pickedDate = dateInput.value || appt.date;
   const editDuration = Number($('#ea-duration')?.value || appt.durationSlots || 1);
-  const slots = generateSlots(state.schedule);
+  const slots = generateSlots(targetSchedule);
 
   slotSelect.innerHTML = `<option value="">Loading slots…</option>`;
 
   const occupancies = await Promise.all(
     slots.map((slot) =>
       checkSlotOccupancy({
-        clinicId: state.clinicId,
+        clinicId: pickedClinicId,
         clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
@@ -503,6 +538,10 @@ function updateEditSaveState() {
   const orig = state.appointment;
   if (!saveBtn || !orig) return;
 
+  const origClinicId = orig.clinicId || state.clinicId;
+  const pickedClinicId = ($('#ea-clinic') && !$('#ea-clinic-wrap')?.classList.contains('hidden'))
+    ? ($('#ea-clinic').value || origClinicId)
+    : origClinicId;
   const pickedPatient = state.editPatient || { id: orig.patientId };
   const pickedDate = $('#ea-date')?.value || '';
   const pickedSlot = $('#ea-slot')?.value || '';
@@ -512,6 +551,7 @@ function updateEditSaveState() {
   const origDuration = orig.durationSlots || 1;
 
   const changed =
+    pickedClinicId !== origClinicId ||
     pickedPatient.id !== orig.patientId ||
     pickedDate !== orig.date ||
     pickedSlot !== orig.slot ||
@@ -527,6 +567,17 @@ async function handleEditSave() {
   if (state.editSaving || !state.appointment || !state.editPatient) return;
 
   const appt = state.appointment;
+  const origClinicId = appt.clinicId || state.clinicId;
+  const pickedClinicId = ($('#ea-clinic') && !$('#ea-clinic-wrap')?.classList.contains('hidden'))
+    ? ($('#ea-clinic').value || origClinicId)
+    : origClinicId;
+  const clinicChanged = pickedClinicId !== origClinicId;
+
+  if (clinicChanged && appt.notes && appt.notes.includes('Invoice:')) {
+    showToast('Cannot change clinic after an invoice has been linked', 'error');
+    return;
+  }
+
   const pickedDate = $('#ea-date')?.value || '';
   const pickedSlot = $('#ea-slot')?.value || '';
   if (!pickedDate || !pickedSlot) {
@@ -541,10 +592,10 @@ async function handleEditSave() {
   const pickedType = $('#ea-type')?.value || 'new';
   const typeChanged = pickedType !== (appt.type === 'new' ? 'new' : 'followup');
 
-  if (dateChanged || slotChanged || durationChanged || typeChanged) {
+  if (clinicChanged || dateChanged || slotChanged || durationChanged || typeChanged) {
     try {
       const occ = await checkSlotOccupancy({
-        clinicId: state.clinicId,
+        clinicId: pickedClinicId,
         clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot: pickedSlot,
@@ -578,21 +629,27 @@ async function handleEditSave() {
 
   try {
     const changes = {
+      clinicId: pickedClinicId,
       patientId: state.editPatient.id,
       patientName: state.editPatient.name,
       patientPhone: state.editPatient.phone || '',
       date: pickedDate,
       slot: pickedSlot,
-      type: $('#ea-type')?.value || 'new',
+      type: pickedType,
       mode: $('#ea-mode')?.value || 'visit',
-      durationSlots: Number($('#ea-duration')?.value || 1)
+      durationSlots: pickedDuration
     };
 
-    await updateAppointment(appt.id, changes, state.clinicId);
+    await updateAppointment(appt.id, changes, pickedClinicId);
 
-    try { invalidateOccupancy(state.clinicId, appt.date); } catch {}
-    if (dateChanged) {
-      try { invalidateOccupancy(state.clinicId, pickedDate); } catch {}
+    if (clinicChanged) {
+      state.clinicId = pickedClinicId;
+      state.schedule = state.editSchedule || await loadSchedule(pickedClinicId);
+    }
+
+    try { invalidateOccupancy(origClinicId, appt.date); } catch {}
+    if (dateChanged || clinicChanged) {
+      try { invalidateOccupancy(pickedClinicId, pickedDate); } catch {}
     }
 
     state.appointment = { ...appt, ...changes };
@@ -671,6 +728,13 @@ function wireEditModal() {
     updateEditSaveState();
   });
 
+  $('#ea-clinic')?.addEventListener('change', async () => {
+    const nextCid = $('#ea-clinic')?.value || state.clinicId;
+    state.editSchedule = nextCid === state.clinicId ? state.schedule : await loadSchedule(nextCid);
+    await populateEditSlots();
+    updateEditSaveState();
+  });
+
   const dateIn = $('#ea-date');
   dateIn?.addEventListener('click', () => {
     try { dateIn.showPicker && dateIn.showPicker(); } catch {}
@@ -680,7 +744,12 @@ function wireEditModal() {
     updateEditSaveState();
   });
 
-  ['#ea-slot', '#ea-type', '#ea-mode', '#ea-duration'].forEach((sel) => {
+  $('#ea-duration')?.addEventListener('change', () => {
+    populateEditSlots();
+    updateEditSaveState();
+  });
+
+  ['#ea-slot', '#ea-type', '#ea-mode'].forEach((sel) => {
     $(sel)?.addEventListener('change', updateEditSaveState);
   });
 
@@ -876,7 +945,11 @@ async function doCancel(reason) {
     }
 
     showToast(
-      shouldScheduleNoShowCall ? 'Cancelled & no-show call added to Follow-ups' : 'Appointment cancelled',
+      reason === 'no_medicine'
+        ? 'Marked as Enquiry / No Medicine'
+        : shouldScheduleNoShowCall
+          ? 'Cancelled & no-show call added to Follow-ups'
+          : 'Appointment cancelled',
       'success'
     );
     setTimeout(() => history.back(), 400);

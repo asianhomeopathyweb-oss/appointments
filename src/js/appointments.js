@@ -245,7 +245,7 @@ export async function updateAppointment(id, changes, clinicIdOverride = null) {
     throw new Error('updateAppointment: changes object required');
   }
 
-  const allowed = ['patientId', 'patientName', 'patientPhone', 'date', 'slot', 'type', 'mode', 'durationSlots'];
+  const allowed = ['clinicId', 'patientId', 'patientName', 'patientPhone', 'date', 'slot', 'type', 'mode', 'durationSlots'];
   const patch = {};
   for (const key of allowed) {
     if (changes[key] !== undefined) patch[key] = changes[key];

@@ -137,12 +137,15 @@ import AppLayout from '../layouts/AppLayout.astro';
     <!-- Cancel Panel -->
     <div id="panel-cancel" class="hidden p-5">
       <div class="text-[11px] font-bold uppercase tracking-widest text-ink-mute mb-3">Why cancel?</div>
-      <div class="grid grid-cols-2 gap-2 mb-4">
+      <div class="grid grid-cols-2 gap-2 mb-2.5">
         <button type="button" data-reason="patient" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Patient cancelled</button>
         <button type="button" data-reason="no_show" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">No show</button>
         <button type="button" data-reason="clinic" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Clinic cancelled</button>
         <button type="button" data-reason="rescheduled" class="h-10 rounded-xl text-[12.5px] font-semibold border border-hairline hover:border-red-300 hover:bg-red-50 transition-colors">Rescheduled</button>
       </div>
+      <button type="button" data-reason="no_medicine" class="w-full h-10 mb-4 rounded-xl text-[12.5px] font-semibold bg-slate-100 border border-slate-300 text-slate-700 hover:bg-slate-200 transition-colors flex items-center justify-center gap-1.5">
+        <i class="bi bi-journal-x"></i> Enquiry / No Medicine <span class="text-[11px] font-normal text-slate-500">(Not counted)</span>
+      </button>
 
       <div id="noshow-reminder-box" class="hidden mb-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70">
         <label class="flex items-start gap-2.5 cursor-pointer">
@@ -191,6 +194,15 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
 
     <div class="p-5 space-y-4 overflow-y-auto flex-1">
+      <div id="ea-clinic-wrap" class="hidden">
+        <label for="ea-clinic" class="block text-[11px] font-bold tracking-widest text-slate-500 uppercase mb-1.5">Clinic</label>
+        <select id="ea-clinic"
+          class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed transition-all"></select>
+        <p id="ea-clinic-lock-note" class="hidden text-[11px] font-medium text-amber-700 mt-1">
+          Clinic locked because an invoice is already linked to this visit.
+        </p>
+      </div>
+
       <div>
         <label class="block text-[11px] font-bold tracking-widest text-slate-500 uppercase mb-1.5">Patient</label>
         <div class="relative">

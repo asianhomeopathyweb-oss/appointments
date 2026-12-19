@@ -110,7 +110,8 @@ service cloud.firestore {
     match /patients/{id} {
       allow read:   if canReadDoc();
       allow create: if canCreateDoc();
-      allow update, delete: if isAdmin() && canWriteDoc();
+      allow update: if canWriteDoc();
+      allow delete: if isAdmin() && canWriteDoc();
     }
 
     match /products/{id} {

@@ -23,6 +23,7 @@ import { todayISO, addDays, fmtDate, fmtSlot, isToday, isoToDate, intervalToDate
 import { showToast } from './lib/toast.js';
 import { checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { startInvoiceSync } from './lib/invoice-sync.js';
+import { writeAudit } from './lib/activity-log.js';
 import { doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { db } from './lib/firebase-init.js';
 
@@ -80,7 +81,11 @@ export async function startDayView() {
   renderGrid();
   subscribe();
   startCallsSubscription();
-  state.invoiceSyncUnsubscribe = startInvoiceSync(state.sharedClinicIds, () => state.appointments);
+  state.invoiceSyncUnsubscribe = startInvoiceSync(
+    state.sharedClinicIds,
+    () => state.appointments,
+    { dateISO: state.dateISO }
+  );
 }
 
 function readQueryParams() {
@@ -537,13 +542,17 @@ function wireBillingSync() {
     if (!appt) return;
 
     const existingNotes = appt.notes || '';
-    const cleanNotes = existingNotes.replace(/Invoice:\s*\S+/g, '').trim();
+    const cleanNotes = existingNotes.replace(/Invoice:\s*\S+/g, '').replace(/\[No Bill\]/g, '').trim();
     const newNotes = (cleanNotes + ` Invoice: ${invoiceId}`).trim();
+    const patch = { notes: newNotes };
+    const wasBooked = !appt.status || appt.status === 'booked';
+    if (wasBooked) patch.status = 'seen';
 
     try {
-      await updateDoc(doc(db, 'appointments', appointmentId), {
-        notes: newNotes
-      });
+      await updateDoc(doc(db, 'appointments', appointmentId), patch);
+      if (wasBooked) {
+        invalidateOccupancy(appt.clinicId || state.clinicId, appt.date);
+      }
       state.cameFromFollowup = false;
     } catch (err) {
       console.error('Failed to sync invoice with appointment:', err);
@@ -639,9 +648,11 @@ function startCallsSubscription() {
 }
 
 function renderCallsPanel() {
-  const root = $('#day-calls-list');
+  const desktopRoot = $('#day-calls-list');
+  const mobileRoot = $('#day-mobile-calls');
   const countEl = $('#calls-panel-count');
-  if (!root) return;
+  const targets = [desktopRoot, mobileRoot].filter(Boolean);
+  if (targets.length === 0) return;
 
   const problem = state.pendingCalls.problem || [];
   const scheduled = state.pendingCalls.scheduled || [];
@@ -654,7 +665,12 @@ function renderCallsPanel() {
   }
 
   if (total === 0) {
-    root.innerHTML = `<div class="p-8 text-center text-ink-faint text-[13px]">No pending calls.</div>`;
+    if (desktopRoot) {
+      desktopRoot.innerHTML = `<div class="p-8 text-center text-ink-faint text-[13px]">No pending calls.</div>`;
+    }
+    if (mobileRoot) {
+      mobileRoot.innerHTML = `<div class="px-3.5 py-2.5 text-center text-ink-faint text-[12px]">No pending calls.</div>`;
+    }
     return;
   }
 
@@ -686,17 +702,19 @@ function renderCallsPanel() {
     });
   }
 
-  root.innerHTML = html.join('');
-
-  root.querySelectorAll('[data-call-id]').forEach(el => {
-    el.addEventListener('click', () => {
-      const type = el.getAttribute('data-type');
-      const id = el.getAttribute('data-call-id');
-      const arr = type === 'problem' ? state.pendingCalls.problem : state.pendingCalls.scheduled;
-      const call = (arr || []).find(c => c.id === id);
-      if (call) openCallActionModal(call);
+  const markup = html.join('');
+  for (const root of targets) {
+    root.innerHTML = markup;
+    root.querySelectorAll('[data-call-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        const type = el.getAttribute('data-type');
+        const id = el.getAttribute('data-call-id');
+        const arr = type === 'problem' ? state.pendingCalls.problem : state.pendingCalls.scheduled;
+        const call = (arr || []).find(c => c.id === id);
+        if (call) openCallActionModal(call);
+      });
     });
-  });
+  }
 }
 
 function renderCallRow(c, type) {
@@ -850,12 +868,6 @@ function wireCallActionModal() {
       return;
     }
 
-    try {
-      await resolveCall(call.id, 'add_to_appointment', 'Converted to appointment', callClinicId);
-    } catch (err) {
-      console.error('[day-view] resolve before convert failed', err);
-    }
-
     closeCallActionModal();
 
     const params = new URLSearchParams();
@@ -944,6 +956,9 @@ function wireQuickCallModal() {
   searchIn?.addEventListener('input', (e) => {
     clearTimeout(timer);
     const q = e.target.value.trim();
+    if (state.qcPatient && q !== state.qcPatient.name) {
+      state.qcPatient = null;
+    }
     if (q.length < 2) { resultsEl.innerHTML = ''; return; }
     timer = setTimeout(async () => {
       const byName = await searchByName(state.sharedClinicIds, q, 5);
@@ -1074,6 +1089,7 @@ function subscribe() {
       state.appointments = rows;
       renderHeader();
       renderGrid();
+      state.invoiceSyncUnsubscribe?.reconcile?.();
     },
     (err) => console.error(err)
   );
@@ -1111,6 +1127,7 @@ function goDate(iso) {
   renderHeader();
   renderGrid();
   subscribe();
+  state.invoiceSyncUnsubscribe?.setDate?.(iso);
 }
 
 function onEmptySlotClick(slot, slotClinicId = state.clinicId) {
@@ -1327,6 +1344,8 @@ function wireRowModal() {
         status: 'seen',
         notes: newNotes
       });
+      invalidateOccupancy(appt.clinicId || state.clinicId, appt.date);
+      try { await writeAudit('appointment_no_bill', appt.id, appt.clinicId || state.clinicId); } catch {}
 
       showToast('Marked as No Bill', 'success');
       closeRowModal();
@@ -1585,7 +1604,8 @@ async function populateRescheduleSlots() {
         clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
-        excludeApptId: appt.id
+        excludeApptId: appt.id,
+        durationSlots: appt.durationSlots || 1
       }).catch(() => ({ count: 0, conflict: null }))
     )
   );

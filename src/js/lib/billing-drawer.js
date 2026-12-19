@@ -4,7 +4,6 @@
 
 import { getActiveClinicId, clinicName } from './clinic-context.js';
 
-let checkInterval = null;
 let activeAppointmentId = null; // Which appointment we are billing
 let activeMode = 'invoice';     // 'invoice' | 'payment-in'
 let savedThisSession = false;   // Did we dispatch a save event for this open?
@@ -53,44 +52,6 @@ export function openBillingDrawer(patientId = null, appointmentId = null, mode =
 
   drawer.classList.remove('hidden', 'opacity-0', 'scale-95');
   drawer.classList.add('block', 'opacity-100', 'scale-100');
-
-  if (checkInterval) clearInterval(checkInterval);
-  checkInterval = setInterval(() => {
-    try {
-      const iframeUrl = iframe.contentWindow.location.href;
-      const parsed = new URL(iframeUrl);
-
-      if (activeMode === 'payment-in') {
-        if (parsed.pathname.includes('payment-view.html')) {
-          const paymentId = parsed.searchParams.get('id');
-          if (!paymentId) return;
-
-          savedThisSession = true;
-          window.dispatchEvent(new CustomEvent('payment-saved', {
-            detail: { paymentId, appointmentId: activeAppointmentId }
-          }));
-
-          closeBillingDrawer();
-          if (window.showToast) window.showToast('Payment saved successfully', 'success');
-        }
-        return;
-      }
-
-      // If BillBook redirects to invoice-view.html, it means it saved
-      if (iframeUrl.includes('invoice-view.html')) {
-        const rawId = parsed.searchParams.get('id');
-        if (!rawId) return;
-
-        savedThisSession = true;
-        window.dispatchEvent(new CustomEvent('invoice-saved', {
-          detail: { invoiceId: rawId, appointmentId: activeAppointmentId }
-        }));
-
-        closeBillingDrawer();
-        if (window.showToast) window.showToast('Invoice saved successfully', 'success');
-      }
-    } catch (e) {}
-  }, 1000);
 }
 
 export function openPaymentInDrawer(patientId = null, appointmentId = null, clinicId = null) {
@@ -108,11 +69,6 @@ export function closeBillingDrawer() {
   // timeout can't clobber a newer open's activeAppointmentId.
   const closingApptId = activeAppointmentId;
   const wasSaved = savedThisSession;
-
-  if (checkInterval) {
-    clearInterval(checkInterval);
-    checkInterval = null;
-  }
 
   drawer.classList.remove('opacity-100', 'scale-100', 'block');
   drawer.classList.add('opacity-0', 'scale-95');

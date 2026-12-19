@@ -1,16 +1,18 @@
 ﻿import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from './firebase-init.js';
-import { onAuth } from './auth.js';
+import { onAuth, signOut } from './auth.js';
 import { hydrateClinics, syncClinicStorageForUser } from './clinic-context.js';
 
 let _me = null;
 let _authPromise = null;
+let _blockingRedirect = false;
 
 export function requireAuth() {
   if (_me) return Promise.resolve(_me);
   if (_authPromise) return _authPromise;
   _authPromise = new Promise((resolve) => {
     onAuth(async (user) => {
+      if (_blockingRedirect) return;
       if (!user) {
         _authPromise = null;
         const here = encodeURIComponent(location.pathname + location.search);
@@ -20,9 +22,18 @@ export function requireAuth() {
       try {
         syncClinicStorageForUser(user.uid);
         const snap = await getDoc(doc(db, 'users', user.uid));
-        if (!snap.exists()) { location.replace('/login?error=no-profile'); return; }
+        if (!snap.exists()) {
+          _blockingRedirect = true;
+          _authPromise = null;
+          try { await signOut(); } catch {}
+          location.replace('/login?error=no-profile');
+          return;
+        }
         const data = snap.data();
         if (data.isActive === false) {
+          _blockingRedirect = true;
+          _authPromise = null;
+          try { await signOut(); } catch {}
           location.replace('/login?error=no-profile');
           return;
         }

@@ -14,6 +14,7 @@ import {
 import { searchByName, searchByPhone, create as createPatient, get as getPatient } from './patients.js';
 import { create as createAppointment, subscribeForDay, listForPatient } from './appointments.js';
 import { markBooked } from './followups.js';
+import { resolve as resolveCall } from './calls.js';
 import { slotsForType, fitsInGrid, checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { generateSlots, isDayOpen } from './slot-grid.js';
 import { todayISO, fmtDate, fmtSlot, addDays, isoToDate } from './date-utils.js';
@@ -38,6 +39,9 @@ const state = {
   slotsUnsubscribe: null,
   patient: null,
   followupId: null,
+  fromCallId: null,
+  prefillName: '',
+  prefillPhone: '',
   type: 'followup',
   mode: 'visit',
   saving: false,
@@ -95,6 +99,9 @@ async function readQueryParams() {
   const s = p.get('slot');
   const pid = p.get('patientId');
   const fuid = p.get('followupId');
+  const callId = p.get('fromCall');
+  const pName = p.get('patientName') || '';
+  const pPhone = p.get('patientPhone') || '';
   const cid = p.get('clinicId') || p.get('clinic');
   if (cid && state.sharedClinicIds.includes(cid)) {
     state.clinicId = cid;
@@ -105,11 +112,19 @@ async function readQueryParams() {
   }
   if (s) state.slot = s;
   if (fuid) state.followupId = fuid;
+  if (callId) state.fromCallId = callId;
+  state.prefillName = pName;
+  state.prefillPhone = pPhone;
   if (pid) {
     try {
       const patient = await getPatient(pid);
       if (patient) await selectPatient(patient);
     } catch (err) {}
+  } else if (pName || pPhone) {
+    const q = (pName || pPhone).trim();
+    const searchInput = $('#patient-search');
+    if (searchInput) searchInput.value = q;
+    if (q.length >= 2) await runSearch(q);
   }
 }
 
@@ -173,8 +188,8 @@ async function switchBookingClinic(nextClinicId) {
   if (!nextClinicId || nextClinicId === state.clinicId) return;
   if (!state.sharedClinicIds.includes(nextClinicId)) return;
 
+  const prevSlot = state.slot;
   state.clinicId = nextClinicId;
-  state.slot = null;
   state.slotConflict = null;
   state.sameFamilyConfirmed = false;
 
@@ -190,7 +205,15 @@ async function switchBookingClinic(nextClinicId) {
   state.clinic = clinicMeta;
   state.schedule = schedule;
 
+  const nextSlots = state.schedule && isDayOpen(state.schedule, state.dateISO)
+    ? generateSlots(state.schedule)
+    : [];
+  state.slot = prevSlot && nextSlots.includes(prevSlot) ? prevSlot : null;
+
   rebuildExistingBySlot();
+  if (state.slot) {
+    await evaluateSlotConflict(state.slot, { bypassCache: true });
+  }
   renderSlotGrid();
   renderSameFamilyGuard();
   renderSummary();
@@ -819,6 +842,14 @@ async function save() {
       }
     }
 
+    if (state.fromCallId) {
+      try {
+        await resolveCall(state.fromCallId, 'add_to_appointment', 'Converted to appointment', state.clinicId);
+      } catch (callErr) {
+        console.warn('Could not resolve source call:', callErr);
+      }
+    }
+
     showToast('Appointment booked', 'success');
     const backParams = new URLSearchParams({ date: state.dateISO });
     setTimeout(() => { location.replace(`/day?${backParams.toString()}`); }, 300);
@@ -840,8 +871,8 @@ function openPatientModal() {
   const npSave = $('#np-save');
 
   state.creatingPatient = false;
-  if (npName) npName.value = $('#patient-search') ? $('#patient-search').value : '';
-  if (npPhone) npPhone.value = '';
+  if (npName) npName.value = ($('#patient-search') && $('#patient-search').value) ? $('#patient-search').value : state.prefillName;
+  if (npPhone) npPhone.value = state.prefillPhone || '';
   if (npAge) npAge.value = '';
   if (npAgeUnit) npAgeUnit.value = 'years';
   if (npSex) npSex.value = 'Male';

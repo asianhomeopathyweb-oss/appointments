@@ -25,6 +25,7 @@ import { db } from './lib/firebase-init.js';
 import { me } from './lib/auth-guards.js';
 import { writeAudit } from './lib/activity-log.js';
 import { normalizeCourierAddressList } from './lib/courier-addresses.js';
+import { clearClinicCache } from './lib/clinic-cache.js';
 
 // Helper to force Title Case
 function toTitleCase(str) {
@@ -211,6 +212,7 @@ export async function updatePatient(id, changes) {
     await syncPatientDetails(id, patch.name, patch.phone);
   }
 
+  clearClinicCache();
   try { await writeAudit('patient_updated', id); } catch {}
   return true;
 }
@@ -305,6 +307,7 @@ export async function deletePatient(patientId) {
     deletedBy: m.uid
   });
 
+  clearClinicCache();
   try { await writeAudit('patient_deleted', patientId); } catch {}
   return true;
 }
@@ -345,6 +348,22 @@ export async function mergePatients(keepId, absorbId, keepData) {
     }
   }
 
+  // Repoint referral links from other patients that referenced the absorbed patient
+  try {
+    const refQ = query(collection(db, 'patients'), where('referredByPatientId', '==', absorbId));
+    const refSnap = await getDocs(refQ);
+    refSnap.forEach((d) => {
+      if (d.id === absorbId || d.id === keepId) return;
+      batch.update(doc(db, 'patients', d.id), {
+        referredByPatientId: keepId,
+        referredByPatientName: keepData.name
+      });
+    });
+  } catch (err) {
+    console.warn('Failed to read referral links for merge', err);
+    throw new Error('Failed to read patient referral links. Merge aborted to prevent data loss.');
+  }
+
   // 1. Soft-delete the absorbed patient
   const absorbRef = doc(db, 'patients', absorbId);
   batch.update(absorbRef, {
@@ -367,6 +386,7 @@ export async function mergePatients(keepId, absorbId, keepData) {
   // Commit everything in one transaction
   await batch.commit();
 
+  clearClinicCache();
   try { await writeAudit('patient_merged', keepId, keepData?.clinicId || null); } catch {}
   return true;
 }

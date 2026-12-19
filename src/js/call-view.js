@@ -185,12 +185,6 @@ async function doResolve(outcome, confirmMsg) {
 
   state.saving = true;
   try {
-    const note =
-      outcome === 'add_to_appointment' ? 'Converted to appointment'
-      : 'Marked resolved from detail view';
-
-    await resolve(state.call.id, outcome, note, state.call.clinicId || null);
-
     if (outcome === 'add_to_appointment') {
       showToast('Opening booking…', 'success');
       const params = new URLSearchParams();
@@ -206,9 +200,12 @@ async function doResolve(outcome, confirmMsg) {
 
       setTimeout(() => {
         location.href = `/book?${params.toString()}`;
-      }, 800);
+      }, 300);
       return;
     }
+
+    const note = 'Marked resolved from detail view';
+    await resolve(state.call.id, outcome, note, state.call.clinicId || null);
 
     // Mark resolved / dismissed → toast then back to /calls
     showToast(outcome === 'completed' ? 'Call resolved' : 'Call updated', 'success');

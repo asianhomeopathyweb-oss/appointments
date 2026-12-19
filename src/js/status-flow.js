@@ -463,6 +463,7 @@ async function populateEditSlots() {
 
   const reqId = ++editSlotRequestId;
   const pickedDate = dateInput.value || appt.date;
+  const editDuration = Number($('#ea-duration')?.value || appt.durationSlots || 1);
   const slots = generateSlots(state.schedule);
 
   slotSelect.innerHTML = `<option value="">Loading slots…</option>`;
@@ -474,7 +475,8 @@ async function populateEditSlots() {
         clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
-        excludeApptId: appt.id
+        excludeApptId: appt.id,
+        durationSlots: editDuration
       }).catch(() => ({ count: 0, conflict: null }))
     )
   );
@@ -534,8 +536,12 @@ async function handleEditSave() {
 
   const dateChanged = pickedDate !== appt.date;
   const slotChanged = pickedSlot !== appt.slot;
+  const pickedDuration = Number($('#ea-duration')?.value || appt.durationSlots || 1);
+  const durationChanged = pickedDuration !== (appt.durationSlots || 1);
+  const pickedType = $('#ea-type')?.value || 'new';
+  const typeChanged = pickedType !== (appt.type === 'new' ? 'new' : 'followup');
 
-  if (dateChanged || slotChanged) {
+  if (dateChanged || slotChanged || durationChanged || typeChanged) {
     try {
       const occ = await checkSlotOccupancy({
         clinicId: state.clinicId,
@@ -543,7 +549,7 @@ async function handleEditSave() {
         dateISO: pickedDate,
         slot: pickedSlot,
         excludeApptId: appt.id,
-        durationSlots: Number($('#ea-duration')?.value || 1),
+        durationSlots: pickedDuration,
         bypassCache: true
       });
 
@@ -767,7 +773,8 @@ async function populateRescheduleSlots() {
         clinicIds: state.sharedClinicIds,
         dateISO: pickedDate,
         slot,
-        excludeApptId: appt.id
+        excludeApptId: appt.id,
+        durationSlots: appt.durationSlots || 1
       }).catch(() => ({ count: 0, conflict: null }))
     )
   );

@@ -67,7 +67,7 @@ async function fetchAll(clinicIdOrIds) {
       byId.set(d.id, { id: d.id, ...data });
     }
   }
-  return [...byId.values()].slice(0, FETCH_LIMIT * clinicIds.length);
+  return [...byId.values()];
 }
 
 /**

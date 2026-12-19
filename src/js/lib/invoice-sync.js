@@ -17,81 +17,143 @@ function normalizeClinicIds(clinicIdOrIds) {
   return [...new Set(arr.filter(Boolean))];
 }
 
-export function startInvoiceSync(clinicIdOrIds, getAppointments) {
+function pickMatch(matches, preferredClinicId, createdAt) {
+  const sameClinic = matches.filter((a) => !a.clinicId || !preferredClinicId || a.clinicId === preferredClinicId);
+  const pool = sameClinic.length > 0 ? sameClinic : matches;
+  const unbilled = pool.filter((a) => !(a.notes || '').includes('Invoice:'));
+  return pickBestMatch(unbilled.length > 0 ? unbilled : pool, createdAt);
+}
+
+export function startInvoiceSync(clinicIdOrIds, getAppointments, options = {}) {
   const clinicIds = normalizeClinicIds(clinicIdOrIds);
-  if (clinicIds.length === 0) return () => {};
-  if (typeof getAppointments !== 'function') return () => {};
+  if (clinicIds.length === 0 || typeof getAppointments !== 'function') {
+    const noop = () => {};
+    noop.reconcile = () => {};
+    noop.setDate = () => {};
+    return noop;
+  }
 
-  const unsubs = clinicIds.map((clinicId) => {
-    const q = query(
-      collection(db, 'invoices'),
-      where('clinicId', '==', clinicId)
-    );
+  let currentDateISO = options.dateISO || null;
+  let unsubs = [];
+  const invoicesById = new Map();
+  const inFlightKeys = new Set();
 
-    return onSnapshot(
-      q,
-      (snap) => {
-        snap.docChanges().forEach(async (change) => {
-          if (change.type !== 'added') return;
+  async function reconcile() {
+    const appointments = getAppointments();
+    if (!Array.isArray(appointments) || appointments.length === 0 || invoicesById.size === 0) return;
 
-          const inv = change.doc.data();
-          if (!inv) return;
-          if (inv.deleted === true) return;
-          if (!inv.patientId || !inv.invoiceDate) return;
+    for (const inv of invoicesById.values()) {
+      if (!inv || inv.deleted === true) continue;
+      if (!inv.patientId || !inv.invoiceDate) continue;
 
-          const invoiceNumber = inv.invoiceNumber || change.doc.id;
-          if (!invoiceNumber) return;
+      const invoiceNumber = inv.invoiceNumber || inv.id;
+      if (!invoiceNumber) continue;
 
-          const appointments = getAppointments();
-          if (!Array.isArray(appointments) || appointments.length === 0) return;
-
-          const matches = appointments.filter((a) => {
-            if (!a) return false;
-            if (a.deleted === true) return false;
-            if (a.clinicId && inv.clinicId && a.clinicId !== inv.clinicId) return false;
-            if (a.patientId !== inv.patientId) return false;
-            if (a.date !== inv.invoiceDate) return false;
-            if (a.status !== 'seen') return false;
-            return true;
-          });
-
-          if (matches.length === 0) return;
-
-          const target = pickBestMatch(matches, inv.createdAt);
-
-          const existingNotes = target.notes || '';
-          const alreadyTagged = existingNotes.includes('Invoice:');
-
-          if (alreadyTagged) {
-            if (existingNotes.includes(`Invoice: ${invoiceNumber}`)) return;
+      const matches = appointments.filter((a) => {
+        if (!a || a.deleted === true) return false;
+        if (a.status !== 'seen' && a.status !== 'booked') return false;
+        if (a.patientId !== inv.patientId) return false;
+        if (a.date !== inv.invoiceDate) return false;
+        if (a.clinicId && inv.clinicId && a.clinicId !== inv.clinicId) {
+          // Match across shared twin clinics (e.g. UBL <-> DWR) when both are active.
+          if (!(clinicIds.length > 1 && clinicIds.includes(a.clinicId) && clinicIds.includes(inv.clinicId))) {
+            return false;
           }
+        }
+        return true;
+      });
 
-          const cleanNotes = existingNotes
-            .replace(/Invoice:\s*\S+/g, '')
-            .replace(/\[No Bill\]/g, '')
-            .trim();
-          const newNotes = (cleanNotes + ` Invoice: ${invoiceNumber}`).trim();
+      if (matches.length === 0) continue;
 
-          try {
-            await updateDoc(doc(db, 'appointments', target.id), {
-              notes: newNotes
-            });
-          } catch (err) {
-            console.error('[invoice-sync] failed to tag appointment', target.id, err);
-          }
+      const target = pickMatch(matches, inv.clinicId, inv.createdAt);
+      const existingNotes = target.notes || '';
+      if (existingNotes.includes(`Invoice: ${invoiceNumber}`)) continue;
+
+      const flightKey = `${target.id}::${invoiceNumber}`;
+      if (inFlightKeys.has(flightKey)) continue;
+
+      const cleanNotes = existingNotes
+        .replace(/Invoice:\s*\S+/g, '')
+        .replace(/\[No Bill\]/g, '')
+        .trim();
+      const newNotes = (cleanNotes + ` Invoice: ${invoiceNumber}`).trim();
+
+      inFlightKeys.add(flightKey);
+      try {
+        await updateDoc(doc(db, 'appointments', target.id), {
+          notes: newNotes
         });
-      },
-      (err) => {
-        console.error('[invoice-sync] subscribe failed:', clinicId, err);
+      } catch (err) {
+        console.error('[invoice-sync] failed to tag appointment', target.id, err);
+      } finally {
+        inFlightKeys.delete(flightKey);
       }
-    );
-  });
+    }
+  }
 
-  return () => {
+  function subscribeInvoices() {
+    for (const u of unsubs) {
+      try { u(); } catch {}
+    }
+    unsubs = [];
+    invoicesById.clear();
+
+    unsubs = clinicIds.map((clinicId) => {
+      const q = currentDateISO
+        ? query(
+            collection(db, 'invoices'),
+            where('clinicId', '==', clinicId),
+            where('invoiceDate', '==', currentDateISO)
+          )
+        : query(
+            collection(db, 'invoices'),
+            where('clinicId', '==', clinicId)
+          );
+
+      return onSnapshot(
+        q,
+        (snap) => {
+          snap.docChanges().forEach((change) => {
+            if (change.type === 'removed') {
+              invoicesById.delete(change.doc.id);
+              return;
+            }
+            const inv = { id: change.doc.id, ...change.doc.data() };
+            if (inv.deleted === true) {
+              invoicesById.delete(change.doc.id);
+            } else {
+              invoicesById.set(change.doc.id, inv);
+            }
+          });
+          reconcile();
+        },
+        (err) => {
+          console.error('[invoice-sync] subscribe failed:', clinicId, err);
+        }
+      );
+    });
+  }
+
+  subscribeInvoices();
+
+  const stop = () => {
     for (const unsub of unsubs) {
       try { unsub(); } catch {}
     }
+    unsubs = [];
+    invoicesById.clear();
   };
+  stop.reconcile = reconcile;
+  stop.setDate = (dateISO) => {
+    const next = dateISO || null;
+    if (next === currentDateISO) {
+      reconcile();
+      return;
+    }
+    currentDateISO = next;
+    subscribeInvoices();
+  };
+  return stop;
 }
 
 function pickBestMatch(matches, createdAt) {

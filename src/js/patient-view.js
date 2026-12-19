@@ -626,8 +626,14 @@ function openEditModal() {
   $('#ep-address').value = p.address || '';
 
   if (p.age !== null && p.age !== undefined && p.age !== '') {
-    $('#ep-age').value = p.age;
-    $('#ep-age-unit').value = 'years';
+    const numAge = Number(p.age);
+    if (Number.isFinite(numAge) && numAge > 0 && numAge < 1) {
+      $('#ep-age').value = Math.round(numAge * 12);
+      $('#ep-age-unit').value = 'months';
+    } else {
+      $('#ep-age').value = p.age;
+      $('#ep-age-unit').value = 'years';
+    }
   } else {
     $('#ep-age').value = '';
     $('#ep-age-unit').value = 'years';

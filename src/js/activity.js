@@ -20,23 +20,31 @@ import { db } from './lib/firebase-init.js';
 // Actions that belong to Appointments. Everything not in this set
 // (invoice_*, transaction_*, product_*, etc.) is BillBook territory
 // and gets filtered out.
-const APPOINTMENTS_PREFIXES = ['appointment_', 'followup_', 'call_'];
-const APPOINTMENTS_EXACT = ['patient_created'];
+const APPOINTMENTS_PREFIXES = ['appointment_', 'followup_', 'call_', 'patient_'];
+const APPOINTMENTS_EXACT = ['settings_updated'];
 
 // Human-friendly labels for the action pill / subtitle.
 const ACTION_LABELS = {
   appointment_created:        'Booked appointment',
+  appointment_edited:         'Edited appointment',
   appointment_status_changed: 'Changed status',
+  appointment_mode_changed:   'Changed visit/call mode',
+  appointment_no_bill:        'Marked No Bill',
   appointment_cancelled:      'Cancelled appointment',
   appointment_rescheduled:    'Moved appointment',
   appointment_deleted:        'Deleted appointment',
   followup_created:           'Created follow-up',
+  followup_booked:            'Booked follow-up',
   followup_resolved:          'Resolved follow-up',
   followup_superseded:        'Superseded follow-up',
   followup_moved:             'Moved follow-up',
   call_created:               'Logged call',
   call_resolved:              'Resolved call',
-  patient_created:            'Added patient'
+  patient_created:            'Added patient',
+  patient_updated:            'Edited patient',
+  patient_merged:             'Merged patients',
+  patient_deleted:            'Deleted patient',
+  settings_updated:           'Updated clinic schedule'
 };
 
 // Which category each action belongs to — used by the filter pills.
@@ -45,7 +53,7 @@ function categoryOf(action) {
   if (action.startsWith('appointment_')) return 'appointments';
   if (action.startsWith('followup_'))    return 'followups';
   if (action.startsWith('call_'))        return 'calls';
-  if (action === 'patient_created')      return 'patients';
+  if (action.startsWith('patient_'))     return 'patients';
   return 'other';
 }
 

@@ -64,6 +64,9 @@ const { path = '/' } = Astro.props;
     <a href="/settings" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/settings' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
       <i class="bi bi-gear text-[14px]"></i> <span>Settings</span>
     </a>
+    <a href="/admin-map-clinics" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/admin-map-clinics' ? 'bg-blue-800/80 text-white font-semibold' : 'text-amber-200/90 hover:bg-blue-900/80 hover:text-white'}`}>
+      <i class="bi bi-arrow-left-right text-[14px]"></i> <span>Map Clinics (Temp)</span>
+    </a>
   </nav>
 
   <!-- Desktop Logout -->
@@ -140,6 +143,9 @@ const { path = '/' } = Astro.props;
       </a>
       <a href="/settings" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/settings' ? 'bg-blue-800/80 text-white font-semibold' : 'text-blue-100/85 hover:bg-blue-900/80 hover:text-white'}`}>
         <i class="bi bi-gear text-[14px]"></i> <span>Settings</span>
+      </a>
+      <a href="/admin-map-clinics" data-admin-only="true" class={`flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors ${path === '/admin-map-clinics' ? 'bg-blue-800/80 text-white font-semibold' : 'text-amber-200/90 hover:bg-blue-900/80 hover:text-white'}`}>
+        <i class="bi bi-arrow-left-right text-[14px]"></i> <span>Map Clinics (Temp)</span>
       </a>
     </nav>
 

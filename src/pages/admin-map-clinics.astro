@@ -1,0 +1,500 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Map Existing Clinics (Temp)">
+  <div class="w-full max-w-[1400px] mx-auto px-4 md:px-8 py-5 flex flex-col h-full bg-surface overflow-hidden">
+
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4 shrink-0">
+      <div>
+        <div class="inline-flex items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold uppercase tracking-wider">Temporary Admin Tool</span>
+          <span class="text-[11px] font-semibold text-ink-faint">Safe Dry-Run Until You Click Apply</span>
+        </div>
+        <h1 class="text-[22px] font-bold text-ink tracking-tight">Map Historical Appointments (UBL ↔ DWR)</h1>
+        <p class="text-[12.5px] text-ink-mute mt-0.5">
+          Rule preset: before <strong>5:00 PM</strong> → <strong>UBL</strong>, 5:00 PM &amp; after → <strong>DWR</strong>. Linked follow-ups move automatically; old BillBook <code>UBL</code> invoices stay in <code>ah-ubl</code>.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/settings" class="h-10 px-4 rounded-xl bg-white hover:bg-surface-hover text-ink border border-hairline text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors">
+          <i class="bi bi-arrow-left"></i> Settings
+        </a>
+        <button id="map-apply" type="button" disabled
+          class="h-10 px-5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm inline-flex items-center gap-2 cursor-pointer">
+          <i class="bi bi-check2-circle"></i>
+          <span id="map-apply-label">Apply 0 Changes</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Controls Bar -->
+    <div class="bg-white rounded-xl border border-hairline p-3.5 mb-3 shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex items-center gap-1.5">
+          <label for="map-from" class="text-[11.5px] font-semibold text-ink-mute">From</label>
+          <input id="map-from" type="date" value="2026-10-30" class="h-9 px-2.5 rounded-lg border border-hairline bg-surface text-[12.5px] font-semibold tnum focus:outline-none focus:border-blue-500" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label for="map-to" class="text-[11.5px] font-semibold text-ink-mute">To</label>
+          <input id="map-to" type="date" class="h-9 px-2.5 rounded-lg border border-hairline bg-surface text-[12.5px] font-semibold tnum focus:outline-none focus:border-blue-500" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label for="map-cutoff" class="text-[11.5px] font-semibold text-ink-mute">DWR Cutoff</label>
+          <input id="map-cutoff" type="time" value="17:00" class="h-9 px-2.5 rounded-lg border border-hairline bg-surface text-[12.5px] font-semibold tnum focus:outline-none focus:border-blue-500" />
+        </div>
+        <button id="map-reload" type="button" class="h-9 px-3 rounded-lg bg-surface-hover hover:bg-surface-press border border-hairline text-[12px] font-bold text-ink transition-colors cursor-pointer">
+          <i class="bi bi-arrow-clockwise mr-1"></i> Reload
+        </button>
+        <button id="map-reapply-rule" type="button" class="h-9 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[12px] font-bold text-blue-800 transition-colors cursor-pointer">
+          Re-apply Cutoff Rule
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="map-filters" class="inline-flex items-center gap-1 bg-surface-hover border border-hairline p-0.5 rounded-lg">
+          <button type="button" data-filter="all" class="px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white cursor-pointer">All</button>
+          <button type="button" data-filter="changes" class="px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer">Changes Only</button>
+          <button type="button" data-filter="boundary" class="px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer">4:30–5:15 PM</button>
+          <button type="button" data-filter="billed" class="px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer">Already Billed</button>
+        </div>
+        <input id="map-search" type="search" placeholder="Search patient or note..." autocomplete="off"
+          class="h-8 px-3 rounded-lg border border-hairline bg-surface text-[12.5px] w-[190px] focus:outline-none focus:border-blue-500" />
+      </div>
+    </div>
+
+    <!-- Summary Strip -->
+    <div id="map-summary" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-3 shrink-0">
+      <div class="bg-white rounded-xl border border-hairline px-3.5 py-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-ink-faint">In Date Range</div>
+        <div id="sum-total" class="text-[18px] font-extrabold text-ink tnum">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-teal-200 px-3.5 py-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700">Moving UBL → DWR</div>
+        <div id="sum-to-dwr" class="text-[18px] font-extrabold text-teal-700 tnum">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-indigo-200 px-3.5 py-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Moving DWR → UBL</div>
+        <div id="sum-to-ubl" class="text-[18px] font-extrabold text-indigo-700 tnum">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-hairline px-3.5 py-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-ink-faint">Linked Follow-ups Moving</div>
+        <div id="sum-fu" class="text-[18px] font-extrabold text-ink tnum">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800">4:30–5:15 PM / Unlinked F/U</div>
+        <div id="sum-edge" class="text-[14px] font-bold text-amber-900 tnum mt-0.5">—</div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="flex-1 bg-white rounded-xl border border-hairline shadow-2xs overflow-hidden flex flex-col min-h-0">
+      <div class="overflow-y-auto flex-1">
+        <table class="w-full text-left border-collapse">
+          <thead class="sticky top-0 bg-blue-50 border-b border-blue-200 z-10">
+            <tr>
+              <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[150px]">Date &amp; Time</th>
+              <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase">Patient &amp; Details</th>
+              <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[190px]">Billing / Follow-up</th>
+              <th class="px-3 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[90px] text-center">Current</th>
+              <th class="px-4 py-2.5 text-[10px] font-bold tracking-wider text-blue-950 uppercase w-[160px] text-right">Map To</th>
+            </tr>
+          </thead>
+          <tbody id="map-tbody" class="divide-y divide-hairline">
+            <tr><td colspan="5" class="p-10 text-center text-[13px] text-ink-mute">Loading appointments…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
+    import { clinicBadgeHtml } from '../js/lib/clinic-context.js';
+    import { invalidateOccupancy } from '../js/booking-policy.js';
+    import { todayISO, fmtDate, fmtSlot } from '../js/date-utils.js';
+    import { esc } from '../js/lib/format.js';
+    import { showToast } from '../js/lib/toast.js';
+    import { db } from '../js/lib/firebase-init.js';
+    import {
+      collection,
+      query,
+      where,
+      getDocs,
+      doc,
+      writeBatch,
+      serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+    const $ = (sel) => document.querySelector(sel);
+    const TWIN_CLINICS = ['ah-ubl', 'ah-dwr'];
+
+    const state = {
+      fromDate: '2026-10-30',
+      toDate: todayISO(),
+      cutoff: '17:00',
+      filter: 'all',
+      search: '',
+      appointments: [],       // { ...appt, targetClinicId, linkedFollowups: [] }
+      unlinkedFollowupsCount: 0,
+      loading: false,
+      saving: false
+    };
+
+    function suggestClinic(appt, cutoff) {
+      const slot = (appt.slot || '').trim();
+      if (!slot) return appt.clinicId || 'ah-ubl';
+      return slot >= cutoff ? 'ah-dwr' : 'ah-ubl';
+    }
+
+    function isBoundarySlot(slot) {
+      const s = (slot || '').trim();
+      return s >= '16:30' && s <= '17:15';
+    }
+
+    function isBilled(appt) {
+      const n = appt.notes || '';
+      return n.includes('Invoice:');
+    }
+
+    function getChangedRows() {
+      return state.appointments.filter((a) => a.targetClinicId !== (a.clinicId || 'ah-ubl'));
+    }
+
+    function updateSummaryAndApplyButton() {
+      const changed = getChangedRows();
+      const toDwr = changed.filter((a) => a.targetClinicId === 'ah-dwr');
+      const toUbl = changed.filter((a) => a.targetClinicId === 'ah-ubl');
+
+      let movingFuCount = 0;
+      for (const a of changed) {
+        for (const fu of a.linkedFollowups || []) {
+          if ((fu.clinicId || 'ah-ubl') !== a.targetClinicId) movingFuCount++;
+        }
+      }
+
+      const boundaryCount = state.appointments.filter((a) => isBoundarySlot(a.slot)).length;
+
+      $('#sum-total').textContent = String(state.appointments.length);
+      $('#sum-to-dwr').textContent = String(toDwr.length);
+      $('#sum-to-ubl').textContent = String(toUbl.length);
+      $('#sum-fu').textContent = String(movingFuCount);
+      $('#sum-edge').textContent = `${boundaryCount} slots · ${state.unlinkedFollowupsCount} unlinked`;
+
+      const applyBtn = $('#map-apply');
+      const applyLabel = $('#map-apply-label');
+      if (applyBtn && applyLabel) {
+        applyBtn.disabled = state.saving || state.loading || changed.length === 0;
+        applyLabel.textContent = state.saving
+          ? 'Applying…'
+          : `Apply ${changed.length} Change${changed.length === 1 ? '' : 's'}`;
+      }
+    }
+
+    function getFilteredRows() {
+      const q = state.search.trim().toLowerCase();
+      return state.appointments.filter((a) => {
+        if (state.filter === 'changes' && a.targetClinicId === (a.clinicId || 'ah-ubl')) return false;
+        if (state.filter === 'boundary' && !isBoundarySlot(a.slot)) return false;
+        if (state.filter === 'billed' && !isBilled(a)) return false;
+        if (q) {
+          const hay = `${a.patientName || ''} ${a.patientPhone || ''} ${a.notes || ''} ${a.date || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTable() {
+      const tbody = $('#map-tbody');
+      if (!tbody) return;
+
+      if (state.loading) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-10 text-center text-[13px] text-ink-mute">Loading appointments and follow-ups…</td></tr>`;
+        updateSummaryAndApplyButton();
+        return;
+      }
+
+      const rows = getFilteredRows();
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-10 text-center text-[13px] text-ink-faint">No matching appointments in this view.</td></tr>`;
+        updateSummaryAndApplyButton();
+        return;
+      }
+
+      tbody.innerHTML = rows.map((a) => {
+        const cur = a.clinicId || 'ah-ubl';
+        const target = a.targetClinicId;
+        const isChanged = target !== cur;
+        const boundary = isBoundarySlot(a.slot);
+        const billed = isBilled(a);
+        const fuCount = (a.linkedFollowups || []).length;
+
+        const rowCls = isChanged
+          ? 'bg-amber-50/55 hover:bg-amber-50/85'
+          : 'bg-white hover:bg-surface-hover/60';
+
+        const ublBtnCls = target === 'ah-ubl'
+          ? 'px-3 h-7 rounded-md text-[11.5px] font-bold bg-indigo-600 text-white shadow-2xs cursor-pointer'
+          : 'px-3 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer';
+
+        const dwrBtnCls = target === 'ah-dwr'
+          ? 'px-3 h-7 rounded-md text-[11.5px] font-bold bg-teal-600 text-white shadow-2xs cursor-pointer'
+          : 'px-3 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer';
+
+        const statusBadge = a.status === 'seen'
+          ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">Seen</span>`
+          : a.status === 'cancelled'
+            ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">Cancelled</span>`
+            : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-sky-50 text-sky-700 border border-sky-200">Booked</span>`;
+
+        const invoiceMatch = (a.notes || '').match(/Invoice:\s*(\S+)/);
+        const billedHtml = invoiceMatch
+          ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200" title="Existing BillBook invoice stays in UBL">${esc(invoiceMatch[1])}</span>`
+          : ((a.notes || '').includes('[No Bill]')
+              ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">No Bill</span>`
+              : `<span class="text-[11px] text-ink-faint">—</span>`);
+
+        const fuHtml = fuCount > 0
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">${fuCount} follow-up${fuCount > 1 ? 's' : ''}</span>`
+          : '';
+
+        return `
+          <tr class="${rowCls} transition-colors" data-row-id="${esc(a.id)}">
+            <td class="px-4 py-2.5 whitespace-nowrap">
+              <div class="text-[12.5px] font-bold text-ink tnum">${esc(fmtDate(a.date))}</div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[12px] font-semibold text-blue-800 tnum">${esc(fmtSlot(a.slot))}</span>
+                ${boundary ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">4:30–5:15</span>` : ''}
+              </div>
+            </td>
+            <td class="px-4 py-2.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <a href="/appointment?id=${encodeURIComponent(a.id)}" target="_blank" class="text-[13.5px] font-bold text-ink hover:text-blue-700 hover:underline">${esc(a.patientName || 'Patient')}</a>
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase ${a.type === 'new' ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-800'}">${a.type === 'new' ? 'New' : 'F/U'}</span>
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase ${a.mode === 'call' ? 'bg-pink-100 text-pink-800' : 'bg-sky-100 text-sky-800'}">${esc(a.mode || 'visit')}</span>
+                ${statusBadge}
+              </div>
+              <div class="text-[11.5px] text-ink-mute tnum mt-0.5">${esc(a.patientPhone || 'No phone')}</div>
+            </td>
+            <td class="px-4 py-2.5">
+              <div class="flex flex-wrap items-center gap-1">
+                ${billedHtml}
+                ${fuHtml}
+              </div>
+            </td>
+            <td class="px-3 py-2.5 text-center">
+              ${clinicBadgeHtml(cur)}
+            </td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                ${isChanged ? `<span class="text-[10px] font-bold uppercase text-amber-700 mr-1">Change</span>` : ''}
+                <div class="inline-flex items-center bg-surface-hover border border-hairline p-0.5 rounded-lg">
+                  <button type="button" data-pick-clinic="ah-ubl" data-id="${esc(a.id)}" class="${ublBtnCls}">UBL</button>
+                  <button type="button" data-pick-clinic="ah-dwr" data-id="${esc(a.id)}" class="${dwrBtnCls}">DWR</button>
+                </div>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('[data-pick-clinic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          const picked = btn.getAttribute('data-pick-clinic');
+          const row = state.appointments.find((x) => x.id === id);
+          if (!row || row.targetClinicId === picked) return;
+          row.targetClinicId = picked;
+          renderTable();
+        });
+      });
+
+      updateSummaryAndApplyButton();
+    }
+
+    async function loadData({ applyRule = true } = {}) {
+      state.loading = true;
+      renderTable();
+
+      try {
+        const [apptSnaps, fuSnaps] = await Promise.all([
+          Promise.all(TWIN_CLINICS.map((cid) => getDocs(query(collection(db, 'appointments'), where('clinicId', '==', cid))))),
+          Promise.all(TWIN_CLINICS.map((cid) => getDocs(query(collection(db, 'followUps'), where('clinicId', '==', cid)))))
+        ]);
+
+        const appts = [];
+        const apptIds = new Set();
+        for (const snap of apptSnaps) {
+          for (const d of snap.docs) {
+            if (apptIds.has(d.id)) continue;
+            const data = d.data();
+            if (data.deleted === true) continue;
+            if (state.fromDate && (data.date || '') < state.fromDate) continue;
+            if (state.toDate && (data.date || '') > state.toDate) continue;
+            apptIds.add(d.id);
+            appts.push({ id: d.id, ...data });
+          }
+        }
+
+        const followUpsByApptId = new Map();
+        const seenFu = new Set();
+        let unlinkedCount = 0;
+
+        for (const snap of fuSnaps) {
+          for (const d of snap.docs) {
+            if (seenFu.has(d.id)) continue;
+            seenFu.add(d.id);
+            const fu = { id: d.id, ...d.data() };
+            if (fu.deleted === true) continue;
+            if (fu.fromAppointmentId && apptIds.has(fu.fromAppointmentId)) {
+              if (!followUpsByApptId.has(fu.fromAppointmentId)) {
+                followUpsByApptId.set(fu.fromAppointmentId, []);
+              }
+              followUpsByApptId.get(fu.fromAppointmentId).push(fu);
+            } else {
+              const seenOn = fu.seenOn || '';
+              if ((!state.fromDate || seenOn >= state.fromDate) && (!state.toDate || seenOn <= state.toDate)) {
+                unlinkedCount++;
+              }
+            }
+          }
+        }
+
+        appts.sort((a, b) => {
+          const dCmp = (b.date || '').localeCompare(a.date || '');
+          if (dCmp !== 0) return dCmp;
+          return (a.slot || '').localeCompare(b.slot || '');
+        });
+
+        state.appointments = appts.map((a) => ({
+          ...a,
+          targetClinicId: applyRule ? suggestClinic(a, state.cutoff) : (a.clinicId || 'ah-ubl'),
+          linkedFollowups: followUpsByApptId.get(a.id) || []
+        }));
+        state.unlinkedFollowupsCount = unlinkedCount;
+      } catch (err) {
+        console.error('[admin-map-clinics] load failed:', err);
+        showToast('Could not load appointments', 'error');
+        state.appointments = [];
+      } finally {
+        state.loading = false;
+        renderTable();
+      }
+    }
+
+    async function applyChanges() {
+      const changed = getChangedRows();
+      if (changed.length === 0 || state.saving) return;
+
+      const toDwr = changed.filter((a) => a.targetClinicId === 'ah-dwr').length;
+      const toUbl = changed.filter((a) => a.targetClinicId === 'ah-ubl').length;
+
+      const fuUpdates = [];
+      for (const a of changed) {
+        for (const fu of a.linkedFollowups || []) {
+          if ((fu.clinicId || 'ah-ubl') !== a.targetClinicId) {
+            fuUpdates.push({ id: fu.id, targetClinicId: a.targetClinicId });
+          }
+        }
+      }
+
+      const ok = confirm(
+        `Apply clinic mapping changes?\n\n` +
+        `• Moving to DWR: ${toDwr} appointment(s)\n` +
+        `• Moving to UBL: ${toUbl} appointment(s)\n` +
+        `• Linked follow-ups updating: ${fuUpdates.length}\n\n` +
+        `Note: Historical UBL invoices in BillBook remain in ah-ubl.\nProceed?`
+      );
+      if (!ok) return;
+
+      state.saving = true;
+      updateSummaryAndApplyButton();
+
+      try {
+        const ops = [
+          ...changed.map((a) => ({ col: 'appointments', id: a.id, clinicId: a.targetClinicId })),
+          ...fuUpdates.map((f) => ({ col: 'followUps', id: f.id, clinicId: f.targetClinicId }))
+        ];
+
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+          const batch = writeBatch(db);
+          const slice = ops.slice(i, i + CHUNK_SIZE);
+          for (const op of slice) {
+            batch.update(doc(db, op.col, op.id), {
+              clinicId: op.clinicId,
+              updatedAt: serverTimestamp()
+            });
+          }
+          await batch.commit();
+        }
+
+        for (const a of changed) {
+          try { invalidateOccupancy(TWIN_CLINICS, a.date); } catch {}
+        }
+
+        showToast(`Updated ${changed.length} appointment(s) & ${fuUpdates.length} follow-up(s)`, 'success');
+        await loadData({ applyRule: false });
+      } catch (err) {
+        console.error('[admin-map-clinics] batch apply failed:', err);
+        showToast(err.message || 'Could not apply changes', 'error');
+      } finally {
+        state.saving = false;
+        updateSummaryAndApplyButton();
+      }
+    }
+
+    function wireControls() {
+      $('#map-from').value = state.fromDate;
+      $('#map-to').value = state.toDate;
+      $('#map-cutoff').value = state.cutoff;
+
+      $('#map-from')?.addEventListener('change', (e) => { state.fromDate = e.target.value; });
+      $('#map-to')?.addEventListener('change', (e) => { state.toDate = e.target.value; });
+      $('#map-cutoff')?.addEventListener('change', (e) => {
+        if (e.target.value) state.cutoff = e.target.value;
+      });
+
+      $('#map-reload')?.addEventListener('click', () => loadData({ applyRule: true }));
+
+      $('#map-reapply-rule')?.addEventListener('click', () => {
+        for (const a of state.appointments) {
+          a.targetClinicId = suggestClinic(a, state.cutoff);
+        }
+        renderTable();
+      });
+
+      $('#map-filters')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-filter]');
+        if (!btn) return;
+        state.filter = btn.getAttribute('data-filter');
+        document.querySelectorAll('#map-filters [data-filter]').forEach((b) => {
+          const active = b.getAttribute('data-filter') === state.filter;
+          b.className = active
+            ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white cursor-pointer'
+            : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink cursor-pointer';
+        });
+        renderTable();
+      });
+
+      $('#map-search')?.addEventListener('input', (e) => {
+        state.search = e.target.value || '';
+        renderTable();
+      });
+
+      $('#map-apply')?.addEventListener('click', applyChanges);
+    }
+
+    (async () => {
+      await requireAuth();
+      if (!isAdmin()) {
+        location.replace('/day');
+        return;
+      }
+      wireControls();
+      await loadData({ applyRule: true });
+    })();
+  </script>
+</AppLayout>

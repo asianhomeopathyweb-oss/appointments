@@ -5,7 +5,7 @@ import AppLayout from '../layouts/AppLayout.astro';
   <div class="w-full max-w-[900px] mx-auto px-4 md:px-8 py-6 flex flex-col h-full bg-surface">
 
     <!-- Header -->
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-6">
       <div>
         <div class="text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1">Admin</div>
         <div class="flex items-center gap-3 flex-wrap">
@@ -13,6 +13,10 @@ import AppLayout from '../layouts/AppLayout.astro';
           <span id="settings-clinic-badge" class="hidden text-[12px] font-semibold text-accent bg-accent-soft px-2.5 py-0.5 rounded-full"></span>
         </div>
       </div>
+      <a href="/admin-map-clinics"
+        class="h-9 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors">
+        <i class="bi bi-arrow-left-right"></i> Map Oct–Dec Clinics (Temp)
+      </a>
     </div>
 
     <!-- Form Card -->

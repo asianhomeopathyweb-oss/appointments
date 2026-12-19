@@ -5,8 +5,9 @@ import AppLayout from '../layouts/AppLayout.astro';
   <div class="w-full max-w-[1400px] mx-auto px-0 md:px-6 py-0 md:py-2 flex flex-col h-[calc(100vh-52px)] md:h-full bg-surface md:overflow-hidden overflow-y-auto">
 
     <!-- Compact Top Filter Bar -->
-    <div class="flex items-center justify-end gap-2 mb-2 shrink-0 px-3 md:px-0 pt-2 md:pt-0">
-      <div class="relative w-auto">
+    <div class="flex items-center justify-between gap-2 mb-2 shrink-0 px-3 md:px-0 pt-2 md:pt-0 flex-wrap">
+      <div id="dash-clinic-filter" class="hidden inline-flex items-center gap-1 bg-white border border-hairline p-0.5 rounded-xl shadow-2xs"></div>
+      <div class="relative w-auto ml-auto">
         <select id="dash-filter" class="w-[150px] md:w-[180px] h-8 md:h-9 px-3 pr-8 rounded-xl border border-hairline bg-white text-[12px] font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-2xs appearance-none cursor-pointer">
           <option value="today">Today</option>
           <option value="yesterday">Yesterday</option>
@@ -74,11 +75,13 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">
             <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Total Appts</div>
             <div id="stat-total" class="text-[24px] font-extrabold text-ink tracking-tight tnum leading-none">—</div>
+            <div id="stat-total-sub" class="hidden text-[10px] font-medium text-ink-mute mt-1 tnum"></div>
           </div>
 
           <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">
             <div class="text-[10px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Seen</div>
             <div id="stat-seen" class="text-[24px] font-extrabold text-emerald-600 tracking-tight tnum leading-none">—</div>
+            <div id="stat-seen-sub" class="hidden text-[10px] font-medium text-emerald-700/80 mt-1 tnum"></div>
           </div>
 
           <div class="bg-white rounded-2xl shadow-sm border border-hairline p-3.5 flex flex-col justify-between">

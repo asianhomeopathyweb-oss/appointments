@@ -5,8 +5,8 @@
 // ============================================================
 
 import { isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId, getSharedPatientClinicIds } from './lib/clinic-context.js';
-import { getCachedClinicCollection, getCachedClinicCollections } from './lib/clinic-cache.js';
+import { getActiveClinicId, getSharedPatientClinicIds, clinicCode, clinicBadgeHtml } from './lib/clinic-context.js';
+import { getCachedClinicCollections } from './lib/clinic-cache.js';
 import { getDateRange, populateDateFilterSelect } from './lib/date-filter.js';
 import { todayISO, addDays, fmtDate, fmtSlot, isoToDate } from './date-utils.js';
 import { esc } from './lib/format.js';
@@ -15,6 +15,11 @@ const $ = (sel) => document.querySelector(sel);
 
 const state = {
   clinicId: null,
+  sharedClinicIds: [],
+  viewClinicFilter: null,
+  allAppointments: [],
+  allFollowUps: [],
+  allCalls: [],
   appointments: [],
   followUps: [],
   calls: [],        // Problem calls
@@ -31,6 +36,10 @@ export async function startDashboard() {
 
   state.clinicId = getActiveClinicId();
   if (!state.clinicId) return;
+
+  state.sharedClinicIds = getSharedPatientClinicIds(state.clinicId);
+  state.viewClinicFilter = state.sharedClinicIds.length > 1 ? 'all' : state.clinicId;
+  renderClinicFilter();
 
   const filterEl = $('#dash-filter');
   if (filterEl) {
@@ -58,23 +67,65 @@ export async function refreshDashboardData() {
   render();
 }
 
+function renderClinicFilter() {
+  const root = $('#dash-clinic-filter');
+  if (!root) return;
+  if (state.sharedClinicIds.length <= 1) {
+    root.classList.add('hidden');
+    return;
+  }
+  root.classList.remove('hidden');
+  const allCodes = state.sharedClinicIds.map((cid) => clinicCode(cid)).join(' + ');
+  const options = [
+    { value: 'all', label: `All (${allCodes})` },
+    ...state.sharedClinicIds.map((cid) => ({ value: cid, label: clinicCode(cid) }))
+  ];
+  root.innerHTML = options.map((opt) => {
+    const active = state.viewClinicFilter === opt.value;
+    const cls = active
+      ? 'px-2.5 h-7 rounded-lg text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
+      : 'px-2.5 h-7 rounded-lg text-[11.5px] font-semibold text-ink-mute hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap';
+    return `<button type="button" data-dash-clinic="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+  }).join('');
+
+  root.querySelectorAll('[data-dash-clinic]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-dash-clinic');
+      if (!next || next === state.viewClinicFilter) return;
+      state.viewClinicFilter = next;
+      renderClinicFilter();
+      applyClinicScope();
+      render();
+    });
+  });
+}
+
+function applyClinicScope() {
+  const scopeSet = new Set(
+    state.viewClinicFilter === 'all' ? state.sharedClinicIds : [state.viewClinicFilter]
+  );
+  state.appointments = state.allAppointments.filter((x) => scopeSet.has(x.clinicId || state.clinicId));
+  state.callAppts = state.appointments.filter((x) => x.mode === 'call' && x.status !== 'cancelled');
+  state.followUps = state.allFollowUps.filter((x) => scopeSet.has(x.clinicId || state.clinicId));
+  state.calls = state.allCalls.filter((x) => scopeSet.has(x.clinicId || state.clinicId));
+}
+
 async function loadData({ forceRefresh = false } = {}) {
   $('#dash-loading')?.classList.remove('hidden');
   try {
-    const sharedPatientClinicIds = getSharedPatientClinicIds(state.clinicId);
+    const ids = state.sharedClinicIds.length > 0 ? state.sharedClinicIds : [state.clinicId];
     const [appts, fus, cls, pts] = await Promise.all([
-      getCachedClinicCollection('appointments', { forceRefresh }),
-      getCachedClinicCollection('followUps', { forceRefresh }),
-      getCachedClinicCollection('calls', { forceRefresh }),
-      getCachedClinicCollections(sharedPatientClinicIds, 'patients', { forceRefresh })
+      getCachedClinicCollections(ids, 'appointments', { forceRefresh }),
+      getCachedClinicCollections(ids, 'followUps', { forceRefresh }),
+      getCachedClinicCollections(ids, 'calls', { forceRefresh }),
+      getCachedClinicCollections(ids, 'patients', { forceRefresh })
     ]);
 
-    const allAppts = appts.filter((x) => x && x.deleted !== true);
+    state.allAppointments = appts.filter((x) => x && x.deleted !== true);
+    state.allFollowUps = fus.filter((x) => x && x.deleted !== true && x.status !== 'cancelled');
+    state.allCalls = cls.filter((x) => x && x.deleted !== true);
 
-    state.appointments = allAppts;
-    state.callAppts = allAppts.filter((x) => x.mode === 'call' && x.status !== 'cancelled');
-    state.followUps = fus.filter((x) => x && x.deleted !== true && x.status !== 'cancelled');
-    state.calls = cls.filter((x) => x && x.deleted !== true);
+    applyClinicScope();
 
     const pMap = new Map();
     pts.forEach((data) => {
@@ -103,6 +154,7 @@ function renderAppointmentList() {
   }
 
   rangeAppts.sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+  const showClinicBadge = state.sharedClinicIds.length > 1;
   list.innerHTML = rangeAppts
     .map((a, idx) => {
       const statusCls = a.status === 'seen'
@@ -113,6 +165,9 @@ function renderAppointmentList() {
       const newBadge = a.type === 'new'
         ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-600 text-white">New</span>`
         : '';
+      const clinicBadge = showClinicBadge && a.clinicId
+        ? clinicBadgeHtml(a.clinicId, { compact: true })
+        : '';
       return `
       <div data-href="/appointment?id=${encodeURIComponent(a.id)}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover transition-colors border-b border-hairline/50 last:border-b-0 cursor-pointer">
         <div class="w-5 shrink-0 text-[11px] font-bold text-ink-faint tnum text-right">${idx + 1}</div>
@@ -122,7 +177,8 @@ function renderAppointmentList() {
         </div>
         <div class="flex-1 min-w-0">
           <div class="text-[13.5px] font-semibold text-ink truncate">${esc(a.patientName)}</div>
-          <div class="flex flex-wrap gap-1 mt-0.5">
+          <div class="flex flex-wrap gap-1 mt-0.5 items-center">
+            ${clinicBadge}
             ${newBadge}
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.mode === 'call' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'}">${esc(a.mode || 'Visit')}</span>
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${statusCls}">${esc(a.status)}</span>
@@ -147,6 +203,7 @@ function renderCallRows(targetEl, merged) {
   }
 
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const showClinicBadge = state.sharedClinicIds.length > 1;
 
   targetEl.innerHTML = merged
     .map((item) => {
@@ -168,6 +225,9 @@ function renderCallRows(targetEl, merged) {
       const url = isProblem
         ? `/call?id=${encodeURIComponent(item.id)}`
         : `/appointment?id=${encodeURIComponent(item.id)}`;
+      const clinicBadge = showClinicBadge && item.clinicId
+        ? clinicBadgeHtml(item.clinicId, { compact: true })
+        : '';
 
       return `
         <div data-href="${url}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-hover transition-colors border-b border-hairline/50 last:border-b-0 cursor-pointer">
@@ -179,7 +239,8 @@ function renderCallRows(targetEl, merged) {
             <div class="text-[13.5px] font-semibold text-ink truncate">${esc(item.patientName)}</div>
             <div class="text-[11px] text-ink-mute truncate">${esc(isProblem ? item.reason || 'No reason' : 'Scheduled Call')}</div>
           </div>
-          <div class="shrink-0">
+          <div class="shrink-0 flex items-center gap-1">
+            ${clinicBadge}
             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
               isProblem ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'
             }">${isProblem ? 'Problem' : 'Scheduled'}</span>
@@ -338,6 +399,29 @@ function render() {
 
   if ($('#stat-total')) $('#stat-total').textContent = total;
   if ($('#stat-seen')) $('#stat-seen').textContent = seen;
+  const showAllSub = state.sharedClinicIds.length > 1 && state.viewClinicFilter === 'all';
+  const totalSubEl = $('#stat-total-sub');
+  const seenSubEl = $('#stat-seen-sub');
+  if (totalSubEl) {
+    if (showAllSub) {
+      totalSubEl.textContent = state.sharedClinicIds
+        .map((cid) => `${activeAppts.filter((a) => (a.clinicId || state.clinicId) === cid).length} ${clinicCode(cid)}`)
+        .join(' · ');
+      totalSubEl.classList.remove('hidden');
+    } else {
+      totalSubEl.classList.add('hidden');
+    }
+  }
+  if (seenSubEl) {
+    if (showAllSub) {
+      seenSubEl.textContent = state.sharedClinicIds
+        .map((cid) => `${activeAppts.filter((a) => a.status === 'seen' && (a.clinicId || state.clinicId) === cid).length} ${clinicCode(cid)}`)
+        .join(' · ');
+      seenSubEl.classList.remove('hidden');
+    } else {
+      seenSubEl.classList.add('hidden');
+    }
+  }
   if ($('#stat-new')) $('#stat-new').textContent = newPts;
   if ($('#stat-fu')) $('#stat-fu').textContent = followupAppts;
   if ($('#stat-unpaid')) $('#stat-unpaid').textContent = unpaid;

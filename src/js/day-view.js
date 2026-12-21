@@ -24,6 +24,7 @@ import { showToast } from './lib/toast.js';
 import { checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { startInvoiceSync } from './lib/invoice-sync.js';
 import { writeAudit } from './lib/activity-log.js';
+import { syncSlidingPill, morphButton, waitMs, renderDayTableSkeleton } from './lib/ui-fx.js';
 import { doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { db } from './lib/firebase-init.js';
 
@@ -35,6 +36,7 @@ const state = {
   clinic: null,
   schedules: {},          // { [clinicId]: scheduleData | null }
   appointments: [],
+  loadingAppointments: true,
   pendingCalls: { problem: [], scheduled: [] },
   unsubscribe: null,
   callsUnsubscribe: null,
@@ -141,10 +143,13 @@ function renderClinicFilter() {
   root.innerHTML = options.map((opt) => {
     const active = state.viewClinicFilter === opt.value;
     const cls = active
-      ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
-      : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap';
-    return `<button type="button" data-clinic-filter="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+      ? 'relative z-10 px-2.5 h-7 rounded-md text-[11.5px] font-bold text-white transition-colors cursor-pointer whitespace-nowrap'
+      : 'relative z-10 px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer whitespace-nowrap';
+    return `<button type="button" data-clinic-filter="${esc(opt.value)}" ${active ? 'data-active-pill="1"' : ''} class="${cls}">${esc(opt.label)}</button>`;
   }).join('');
+
+  const activeBtn = root.querySelector('[data-active-pill="1"]');
+  if (activeBtn) syncSlidingPill(root, activeBtn, 'bg-blue-700 rounded-md shadow-2xs');
 
   if (hint) {
     hint.textContent = state.viewClinicFilter === 'all'
@@ -345,6 +350,13 @@ function renderGrid() {
   const mobileRoot = $('#day-mobile-list');
   if (!tableRoot || !mobileRoot) return;
 
+  if (state.loadingAppointments) {
+    const sk = renderDayTableSkeleton(8);
+    tableRoot.innerHTML = sk.desktop;
+    mobileRoot.innerHTML = sk.mobile;
+    return;
+  }
+
   const visibleIds = getVisibleClinicIds();
   const showClinicBadge = state.sharedClinicIds.length > 1;
   const { entries, anySchedule, anyOpen } = buildTimelineEntries(visibleIds);
@@ -428,7 +440,7 @@ function renderGrid() {
         } else {
           statusBadge = `
             <div class="hidden md:flex flex-nowrap gap-1.5 justify-end">
-               <button data-action="seen" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
+               <button data-action="seen" data-id="${a.id}" class="btn-press h-7 px-2.5 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
                  <i class="bi bi-check-circle-fill"></i> Complete
                </button>
                <button data-action="reschedule" data-id="${a.id}" class="h-7 px-2.5 rounded-lg bg-amber-100/80 hover:bg-amber-200/80 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer">
@@ -1089,16 +1101,23 @@ function groupBySlot(appointments) {
 
 function subscribe() {
   if (state.unsubscribe) state.unsubscribe();
+  state.loadingAppointments = true;
+  renderGrid();
   state.unsubscribe = subscribeForDay(
     getVisibleClinicIds(),
     state.dateISO,
     (rows) => {
+      state.loadingAppointments = false;
       state.appointments = rows;
       renderHeader();
       renderGrid();
       state.invoiceSyncUnsubscribe?.reconcile?.();
     },
-    (err) => console.error(err)
+    (err) => {
+      state.loadingAppointments = false;
+      console.error(err);
+      renderGrid();
+    }
   );
 }
 
@@ -1462,6 +1481,8 @@ function wireRowModal() {
       if (!proceed) return;
     }
 
+    const fuSaveBtn = $('#ra-followup-save');
+    morphButton(fuSaveBtn, 'saving', 'Saving...');
     try {
       await updateStatus(appt.id, 'seen', '', apptClinicId);
       invalidateOccupancy(apptClinicId, appt.date);
@@ -1483,6 +1504,11 @@ function wireRowModal() {
 
       const hasInvoice = appt.notes && (appt.notes.includes('Invoice:') || appt.notes.includes('[No Bill]'));
 
+      morphButton(fuSaveBtn, 'saved', 'Saved');
+      await waitMs(750);
+      morphButton(fuSaveBtn, 'idle');
+      if (fuSaveBtn) fuSaveBtn.disabled = false;
+
       closeRowModal();
 
       if (!hasInvoice) {
@@ -1493,6 +1519,8 @@ function wireRowModal() {
     } catch (err) {
       console.error('[day-view] complete failed', err);
       showToast('Could not complete', 'error');
+      morphButton(fuSaveBtn, 'idle');
+      if (fuSaveBtn) fuSaveBtn.disabled = false;
     }
   });
 
@@ -1515,6 +1543,8 @@ function wireRowModal() {
     const newSlot = $('#ra-res-slot').value;
     if (!newDate || !newSlot) { showToast('Pick date and slot', 'error'); return; }
 
+    const resSaveBtn = $('#ra-res-save');
+    morphButton(resSaveBtn, 'saving', 'Saving...');
     try {
       const occ = await checkSlotOccupancy({
         clinicId: apptClinicId,
@@ -1534,7 +1564,11 @@ function wireRowModal() {
         const proceed = confirm(
           `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Move anyway?`
         );
-        if (!proceed) return;
+        if (!proceed) {
+          morphButton(resSaveBtn, 'idle');
+          if (resSaveBtn) resSaveBtn.disabled = false;
+          return;
+        }
       }
 
       await rescheduleAppt(appt.id, newDate, newSlot, apptClinicId);
@@ -1542,11 +1576,17 @@ function wireRowModal() {
       try { invalidateOccupancy(apptClinicId, appt.date); } catch {}
       try { invalidateOccupancy(apptClinicId, newDate); } catch {}
 
+      morphButton(resSaveBtn, 'saved', 'Moved');
       showToast('Appointment moved', 'success');
+      await waitMs(750);
+      morphButton(resSaveBtn, 'idle');
+      if (resSaveBtn) resSaveBtn.disabled = false;
       closeRowModal();
     } catch (err) {
       console.error('[day-view] reschedule failed', err?.code || '', err?.message || err);
       showToast('Could not move', 'error');
+      morphButton(resSaveBtn, 'idle');
+      if (resSaveBtn) resSaveBtn.disabled = false;
     }
   });
 

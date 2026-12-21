@@ -32,7 +32,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
 
       <!-- Quick Add Call Button -->
-      <button id="quick-add-call-btn" type="button" class="h-8 md:h-9 shrink-0 px-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+      <button id="quick-add-call-btn" type="button" class="btn-press h-8 md:h-9 shrink-0 px-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
         <i class="bi bi-telephone-plus text-[13px] md:text-[14px]"></i>
         <span class="hidden sm:inline text-[12px] font-semibold">Call</span>
       </button>
@@ -224,12 +224,12 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
 
     <div id="ra-panel-actions" class="p-4 flex flex-col gap-2">
-      <button id="ra-btn-complete" type="button" class="w-full h-10 rounded-lg bg-accent hover:bg-accent-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
+      <button id="ra-btn-complete" type="button" class="btn-press w-full h-10 rounded-lg bg-accent hover:bg-accent-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-check-circle-fill"></i> Complete
       </button>
 
       <!-- Generate Bill Button -->
-      <button id="ra-btn-bill" type="button" class="w-full h-10 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
+      <button id="ra-btn-bill" type="button" class="btn-press w-full h-10 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
         <i class="bi bi-receipt text-accent"></i> Generate Bill
       </button>
 
@@ -291,7 +291,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       <div id="ra-followup-note" class="hidden mb-3 p-2.5 rounded-lg text-[12px] border bg-blue-50/80 text-blue-900 border-blue-200"></div>
       <div class="flex gap-2.5">
         <button id="ra-followup-back" type="button" class="flex-1 h-9 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[12.5px] font-semibold">Back</button>
-        <button id="ra-followup-save" type="button" class="flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Mark Complete</button>
+        <button id="ra-followup-save" type="button" class="btn-press flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Mark Complete</button>
       </div>
     </div>
 
@@ -307,7 +307,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
       <div class="flex gap-2.5 mt-4">
         <button id="ra-res-back" type="button" class="flex-1 h-9 rounded-lg bg-surface-hover hover:bg-surface-press text-ink border border-hairline text-[12.5px] font-semibold">Back</button>
-        <button id="ra-res-save" type="button" class="flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Move</button>
+        <button id="ra-res-save" type="button" class="btn-press flex-1 h-9 rounded-lg bg-accent hover:bg-accent-hover text-white text-[12.5px] font-semibold">Move</button>
       </div>
     </div>
 

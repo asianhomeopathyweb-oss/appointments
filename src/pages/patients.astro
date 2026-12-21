@@ -14,7 +14,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         </div>
       </div>
       <button id="pt-new" type="button"
-        class="h-10 px-5 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors shadow-sm flex items-center gap-2">
+        class="btn-press h-10 px-5 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13px] font-bold transition-colors shadow-sm flex items-center gap-2">
         <i class="bi bi-person-plus"></i> New Patient
       </button>
     </div>
@@ -63,15 +63,19 @@ import AppLayout from '../layouts/AppLayout.astro';
       <!-- Name -->
       <div>
         <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Full Name <span class="text-red-500">*</span></label>
-        <input id="np-name" type="text" required autocomplete="off" placeholder="e.g. Ramamurthy T"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+        <div class="relative">
+          <input id="np-name" type="text" required autocomplete="off" placeholder="e.g. Ramamurthy T"
+            class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+        </div>
       </div>
 
       <!-- Phone -->
       <div>
         <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Phone Number <span class="text-red-500">*</span></label>
-        <input id="np-phone" type="tel" required inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"
-          class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+        <div class="relative">
+          <input id="np-phone" type="tel" required inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"
+            class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+        </div>
       </div>
 
       <!-- Age & Sex -->
@@ -222,6 +226,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     import { fetchAll as fetchAllPatients, create as createPatient, findExact, searchByPhone, mergePatients } from '../js/patients.js';
     import { createReferralController, normalizeAgeForSave } from '../js/lib/patient-details.js';
     import { showToast } from '../js/lib/toast.js';
+    import { renderPatientListSkeleton, isValidTenDigitPhone, setFieldValidTick, morphButton, waitMs } from '../js/lib/ui-fx.js';
 
     const state = {
       clinicId: null,
@@ -338,6 +343,8 @@ import AppLayout from '../layouts/AppLayout.astro';
     }
 
     async function loadAllPatients() {
+      const root = document.getElementById('pt-list');
+      if (root) root.innerHTML = renderPatientListSkeleton(6);
       try {
         const rows = await fetchAllPatients(state.sharedClinicIds);
         state.allPatients = rows.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -413,7 +420,11 @@ import AppLayout from '../layouts/AppLayout.astro';
       if (sex) sex.value = 'Male';
       if (address) address.value = '';
       npReferralCtrl.reset('Google');
-      if (saveBtn) saveBtn.disabled = true;
+      if (saveBtn) {
+        morphButton(saveBtn, 'idle');
+        saveBtn.disabled = true;
+      }
+      updateSaveState();
 
       if (backdrop) backdrop.classList.remove('hidden');
       if (modal) {
@@ -440,6 +451,10 @@ import AppLayout from '../layouts/AppLayout.astro';
       const phone = document.getElementById('np-phone');
       const saveBtn = document.getElementById('np-save');
       if (!name || !phone || !saveBtn) return;
+      const nameOk = name.value.trim().length >= 2;
+      const phoneOk = isValidTenDigitPhone(phone.value);
+      setFieldValidTick(name, nameOk);
+      setFieldValidTick(phone, phoneOk);
       saveBtn.disabled = !name.value.trim() || !phone.value.trim() || state.saving;
     }
 
@@ -484,10 +499,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       } catch (err) {}
 
       state.saving = true;
-      if (saveBtn) {
-        saveBtn.textContent = 'Creating...';
-        saveBtn.disabled = true;
-      }
+      morphButton(saveBtn, 'saving', 'Saving...');
 
       try {
         const id = await createPatient({
@@ -499,15 +511,15 @@ import AppLayout from '../layouts/AppLayout.astro';
           address: addressEl ? addressEl.value.trim() : '',
           ...referralData
         });
+        morphButton(saveBtn, 'saved', 'Saved');
         showToast('Patient added');
-        setTimeout(() => { location.href = `/patient?id=${encodeURIComponent(id)}`; }, 400);
+        await waitMs(850);
+        location.href = `/patient?id=${encodeURIComponent(id)}`;
       } catch (err) {
         showToast('Could not add patient', 'error');
         state.saving = false;
-        if (saveBtn) {
-          saveBtn.textContent = 'Create Patient';
-          updateSaveState();
-        }
+        morphButton(saveBtn, 'idle');
+        updateSaveState();
       }
     }
 

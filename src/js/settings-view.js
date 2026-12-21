@@ -3,6 +3,7 @@ import { db } from './lib/firebase-init.js';
 import { getActiveClinicId, clinicName, clinicCode } from './lib/clinic-context.js';
 import { showToast } from './lib/toast.js';
 import { writeAudit } from './lib/activity-log.js';
+import { morphButton, waitMs } from './lib/ui-fx.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -52,6 +53,7 @@ export async function startSettingsView() {
 
     const daysOpen = Array.from(document.querySelectorAll('input[name="days"]:checked')).map((cb) => parseInt(cb.value));
     
+    morphButton(saveBtn, 'saving', 'Saving...');
     const payload = {
       clinicId,
       openTime: $('#set-open').value,
@@ -66,13 +68,15 @@ export async function startSettingsView() {
     try {
       await setDoc(doc(db, 'clinicSchedule', clinicId), payload, { merge: true });
       try { await writeAudit('settings_updated', clinicId); } catch {}
+      morphButton(saveBtn, 'saved', 'Saved');
       showToast('Schedule updated');
+      await waitMs(900);
     } catch (err) {
       console.error('[settings] save failed:', err);
       showToast('Failed to save', 'error');
     } finally {
+      morphButton(saveBtn, 'idle');
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Save changes';
     }
   });
 }

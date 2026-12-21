@@ -1,0 +1,39 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Attendance">
+  <div class="w-full bg-canvas px-2 pt-2 pb-1">
+    <div class="bg-surface rounded-xl border border-hairline shadow-card overflow-hidden">
+      <iframe
+        id="attendance-iframe"
+        title="Attendance Portal"
+        allow="clipboard-write; geolocation"
+        class="w-full h-[calc(100vh-64px)] border-0"
+      ></iframe>
+    </div>
+  </div>
+
+  <script>
+    import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
+    import { getActiveClinicId } from '../js/lib/clinic-context.js';
+
+    const ATTENDANCE_ORIGIN = 'https://attendance.asianhomeocare.in';
+
+    (async () => {
+      await requireAuth();
+      if (!isAdmin()) {
+        location.replace('/day');
+        return;
+      }
+
+      const iframe = document.getElementById('attendance-iframe');
+      if (!iframe) return;
+
+      const activeClinicId = getActiveClinicId();
+      const params = new URLSearchParams({ embed: '1' });
+      if (activeClinicId) params.set('clinic', activeClinicId);
+
+      iframe.src = `${ATTENDANCE_ORIGIN}/daily-log?${params.toString()}`;
+    })();
+  </script>
+</AppLayout>

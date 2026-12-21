@@ -10,6 +10,7 @@ import { getCachedClinicCollections } from './lib/clinic-cache.js';
 import { getDateRange, populateDateFilterSelect } from './lib/date-filter.js';
 import { todayISO, addDays, fmtDate, fmtSlot, isoToDate } from './date-utils.js';
 import { esc } from './lib/format.js';
+import { syncSlidingPill } from './lib/ui-fx.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -83,10 +84,13 @@ function renderClinicFilter() {
   root.innerHTML = options.map((opt) => {
     const active = state.viewClinicFilter === opt.value;
     const cls = active
-      ? 'px-2.5 h-7 rounded-lg text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
-      : 'px-2.5 h-7 rounded-lg text-[11.5px] font-semibold text-ink-mute hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap';
-    return `<button type="button" data-dash-clinic="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+      ? 'relative z-10 px-2.5 h-7 rounded-lg text-[11.5px] font-bold text-white transition-colors cursor-pointer whitespace-nowrap'
+      : 'relative z-10 px-2.5 h-7 rounded-lg text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer whitespace-nowrap';
+    return `<button type="button" data-dash-clinic="${esc(opt.value)}" ${active ? 'data-active-pill="1"' : ''} class="${cls}">${esc(opt.label)}</button>`;
   }).join('');
+
+  const activeBtn = root.querySelector('[data-active-pill="1"]');
+  if (activeBtn) syncSlidingPill(root, activeBtn, 'bg-blue-700 rounded-lg shadow-2xs');
 
   root.querySelectorAll('[data-dash-clinic]').forEach((btn) => {
     btn.addEventListener('click', () => {

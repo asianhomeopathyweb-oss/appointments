@@ -23,6 +23,14 @@ import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase
 import { db } from './lib/firebase-init.js';
 import { showToast } from './lib/toast.js';
 import { esc } from './lib/format.js';
+import {
+  syncSlidingPill,
+  isValidTenDigitPhone,
+  setFieldValidTick,
+  morphButton,
+  waitMs,
+  renderSearchDropdownSkeleton
+} from './lib/ui-fx.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -147,14 +155,16 @@ function renderClinicSelector() {
         : state.sharedClinicIds.length === 3
           ? 'grid-cols-3'
           : 'grid-cols-2';
-      optionsEl.className = `grid ${colsCls} gap-2`;
+      optionsEl.className = `relative grid ${colsCls} gap-1 bg-canvas border border-hairline p-1 rounded-xl`;
       optionsEl.innerHTML = state.sharedClinicIds.map((cid) => {
         const active = cid === state.clinicId;
         const cls = active
-          ? 'h-9 px-2.5 rounded-lg text-[12px] font-bold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5'
-          : 'h-9 px-2.5 rounded-lg text-[12px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer flex items-center justify-center gap-1.5';
-        return `<button type="button" data-book-clinic="${esc(cid)}" class="${cls}"><span>${esc(clinicCode(cid))}</span><span class="opacity-80 font-medium hidden sm:inline">· ${esc(clinicName(cid))}</span></button>`;
+          ? 'relative z-10 h-8.5 px-2.5 rounded-lg text-[12px] font-bold text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5'
+          : 'relative z-10 h-8.5 px-2.5 rounded-lg text-[12px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer flex items-center justify-center gap-1.5';
+        return `<button type="button" data-book-clinic="${esc(cid)}" ${active ? 'data-active-pill="1"' : ''} class="${cls}"><span>${esc(clinicCode(cid))}</span><span class="opacity-80 font-medium hidden sm:inline">· ${esc(clinicName(cid))}</span></button>`;
       }).join('');
+      const activeClinicBtn = optionsEl.querySelector('[data-active-pill="1"]');
+      if (activeClinicBtn) syncSlidingPill(optionsEl, activeClinicBtn, 'bg-blue-700 rounded-lg shadow-2xs');
     }
   }
 
@@ -491,10 +501,12 @@ function renderSummary() {
   const needsSameFamily = isMultiSlotBlockConflict(state.slotConflict);
   const familyGateOk = !needsSameFamily || state.sameFamilyConfirmed;
   const ready = Boolean(state.patient && state.slot && familyGateOk && !state.saving);
-  const label = state.saving ? 'Saving...' : 'Book Appointment';
 
-  if (saveDesktop) { saveDesktop.disabled = !ready; saveDesktop.textContent = label; }
-  if (saveMobile) { saveMobile.disabled = !ready; saveMobile.textContent = label; }
+  [saveDesktop, saveMobile].forEach((btn) => {
+    if (!btn) return;
+    if (btn.dataset.morphedSaved) return;
+    btn.disabled = !ready;
+  });
 }
 
 function rebuildExistingBySlot() {
@@ -705,29 +717,44 @@ function wireEvents() {
 }
 
 function updateToggles() {
+  const typeWrap = $('#book-type-options');
+  const modeWrap = $('#book-mode-options');
+  let activeTypeBtn = null;
+  let activeModeBtn = null;
+
   document.querySelectorAll('[data-type]').forEach((el) => {
     const active = el.getAttribute('data-type') === state.type;
+    if (active) activeTypeBtn = el;
     el.className = active
-      ? 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer'
-      : 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer';
+      ? 'relative z-10 h-8.5 rounded-lg text-[12.5px] font-semibold text-white transition-colors cursor-pointer'
+      : 'relative z-10 h-8.5 rounded-lg text-[12.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
   });
+  if (typeWrap && activeTypeBtn) syncSlidingPill(typeWrap, activeTypeBtn, 'bg-blue-700 rounded-lg shadow-2xs');
+
   document.querySelectorAll('[data-mode]').forEach((el) => {
     const active = el.getAttribute('data-mode') === state.mode;
+    if (active) activeModeBtn = el;
     el.className = active
-      ? 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-700 bg-blue-700 text-white shadow-2xs transition-all cursor-pointer'
-      : 'h-9 rounded-lg text-[12.5px] font-semibold border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 hover:border-blue-400 text-ink transition-all cursor-pointer';
+      ? 'relative z-10 h-8.5 rounded-lg text-[12.5px] font-semibold text-white transition-colors cursor-pointer'
+      : 'relative z-10 h-8.5 rounded-lg text-[12.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
   });
+  if (modeWrap && activeModeBtn) syncSlidingPill(modeWrap, activeModeBtn, 'bg-blue-700 rounded-lg shadow-2xs');
 }
+
+let latestSearchReqId = 0;
 
 async function runSearch(q) {
   const results = $('#patient-results');
   if (!results) return;
+  const reqId = ++latestSearchReqId;
+  results.innerHTML = renderSearchDropdownSkeleton(3);
   const showClinicBadge = state.sharedClinicIds.length > 1;
   try {
     const [byName, byPhone] = await Promise.all([
       searchByName(state.sharedClinicIds, q, 10),
       /^[0-9+ -]{4,}$/.test(q) ? searchByPhone(state.sharedClinicIds, q) : Promise.resolve([])
     ]);
+    if (reqId !== latestSearchReqId) return;
     const merged = mergeUnique(byName, byPhone);
     if (merged.length === 0) {
       results.innerHTML = `<div class="px-3 py-3 text-[13px] text-ink-faint">No matches</div>`;
@@ -757,14 +784,20 @@ function mergeUnique(a, b) {
 async function save() {
   if (!state.patient || !state.slot || state.saving) return;
   state.saving = true;
-  renderSummary();
+  const saveBtns = [$('#book-save-desktop'), $('#book-save')].filter(Boolean);
+  saveBtns.forEach((b) => morphButton(b, 'saving', 'Saving...'));
+
+  const resetSaveBtns = () => {
+    state.saving = false;
+    saveBtns.forEach((b) => morphButton(b, 'idle'));
+    renderSummary();
+  };
 
   const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
 
   if (!fitsInGrid(state.slots, state.slot, duration)) {
     showToast('Not enough room in the day', 'error');
-    state.saving = false;
-    renderSummary();
+    resetSaveBtns();
     return;
   }
 
@@ -787,8 +820,7 @@ async function save() {
 
   if (occ.count > 0 && isMultiSlotBlockConflict(occ.conflict) && !state.sameFamilyConfirmed) {
     showToast('Confirm same-family booking to book inside a multi-slot visit', 'error');
-    state.saving = false;
-    renderSummary();
+    resetSaveBtns();
     return;
   }
 
@@ -798,8 +830,7 @@ async function save() {
       `This slot already has ${occ.count} booking${occ.count > 1 ? 's' : ''} (${who}). Book anyway?`
     );
     if (!proceed) {
-      state.saving = false;
-      renderSummary();
+      resetSaveBtns();
       return;
     }
   }
@@ -850,13 +881,14 @@ async function save() {
       }
     }
 
+    saveBtns.forEach((b) => morphButton(b, 'saved', 'Booked'));
     showToast('Appointment booked', 'success');
     const backParams = new URLSearchParams({ date: state.dateISO });
-    setTimeout(() => { location.replace(`/day?${backParams.toString()}`); }, 300);
+    await waitMs(750);
+    location.replace(`/day?${backParams.toString()}`);
   } catch (err) {
     showToast('Could not save appointment', 'error');
-    state.saving = false;
-    renderSummary();
+    resetSaveBtns();
   }
 }
 
@@ -911,7 +943,11 @@ function updateModalSaveState() {
   const phone = $('#np-phone');
   const saveBtn = $('#np-save');
   if (!name || !phone || !saveBtn) return;
-  saveBtn.disabled = !name.value.trim() || !phone.value.trim() || state.creatingPatient;
+  setFieldValidTick(name, name.value.trim().length >= 2);
+  setFieldValidTick(phone, isValidTenDigitPhone(phone.value));
+  if (!saveBtn.dataset.morphedSaved) {
+    saveBtn.disabled = !name.value.trim() || !phone.value.trim() || state.creatingPatient;
+  }
 }
 
 async function saveNewPatientModal() {
@@ -932,10 +968,7 @@ async function saveNewPatientModal() {
   if (!name || !phone) return;
 
   state.creatingPatient = true;
-  if (saveBtn) {
-    saveBtn.textContent = 'Checking...';
-    saveBtn.disabled = true;
-  }
+  morphButton(saveBtn, 'saving', 'Checking...');
 
   // DUPLICATE CHECK across all shared twin clinics
   try {
@@ -950,7 +983,7 @@ async function saveNewPatientModal() {
       );
       if (!proceed) {
         state.creatingPatient = false;
-        if (saveBtn) saveBtn.textContent = 'Create Patient';
+        morphButton(saveBtn, 'idle');
         updateModalSaveState();
         return;
       }
@@ -966,7 +999,7 @@ async function saveNewPatientModal() {
         );
         if (!proceed) {
           state.creatingPatient = false;
-          if (saveBtn) saveBtn.textContent = 'Create Patient';
+          morphButton(saveBtn, 'idle');
           updateModalSaveState();
           return;
         }
@@ -982,10 +1015,7 @@ async function saveNewPatientModal() {
   );
   const referralData = npReferralCtrl.getReferralPayload();
 
-  if (saveBtn) {
-    saveBtn.textContent = 'Creating...';
-    saveBtn.disabled = true;
-  }
+  morphButton(saveBtn, 'saving', 'Saving...');
 
   try {
     const id = await createPatient({
@@ -998,17 +1028,18 @@ async function saveNewPatientModal() {
       ...referralData
     });
 
+    morphButton(saveBtn, 'saved', 'Saved');
     showToast('Patient added', 'success');
+    await waitMs(750);
 
     state.creatingPatient = false;
+    morphButton(saveBtn, 'idle');
     await selectPatient({ id, name, phone, clinicId: state.clinicId });
     closePatientModal();
   } catch (err) {
     showToast('Could not add patient', 'error');
     state.creatingPatient = false;
-    if (saveBtn) {
-      saveBtn.textContent = 'Create Patient';
-      updateModalSaveState();
-    }
+    morphButton(saveBtn, 'idle');
+    updateModalSaveState();
   }
 }

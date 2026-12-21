@@ -204,6 +204,20 @@ const path = Astro.url.pathname;
     if (logoutDesktop) logoutDesktop.addEventListener('click', handleLogout);
     if (logoutMobile) logoutMobile.addEventListener('click', handleLogout);
 
+    // Clean up any legacy service worker / caches so deploys load immediately
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((r) => r.unregister());
+      }).catch(() => {});
+    }
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        keys.forEach((k) => {
+          if (k.startsWith('ah-appointments')) caches.delete(k);
+        });
+      }).catch(() => {});
+    }
+
     // Initialize Auth and UI
     (async () => {
       const user = await requireAuth();

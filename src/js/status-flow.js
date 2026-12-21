@@ -20,6 +20,7 @@ import { db } from './lib/firebase-init.js';
 import { showToast } from './lib/toast.js';
 import { checkSlotOccupancy, invalidateOccupancy } from './booking-policy.js';
 import { esc } from './lib/format.js';
+import { setFieldValidTick, morphButton, waitMs } from './lib/ui-fx.js';
 import { openWhatsApp } from './lib/whatsapp.js';
 import { searchByName } from './patients.js';
 
@@ -560,7 +561,12 @@ function updateEditSaveState() {
     pickedDuration !== origDuration;
 
   const valid = Boolean(pickedPatient.id && pickedSlot && pickedDate);
-  saveBtn.disabled = !(changed && valid && !state.editSaving);
+  setFieldValidTick($('#ea-patient'), Boolean(pickedPatient.id));
+  setFieldValidTick($('#ea-date'), Boolean(pickedDate), { rightOffsetClass: 'right-8' });
+  setFieldValidTick($('#ea-slot'), Boolean(pickedSlot), { rightOffsetClass: 'right-8' });
+  if (!saveBtn.dataset.morphedSaved) {
+    saveBtn.disabled = !(changed && valid && !state.editSaving);
+  }
 }
 
 async function handleEditSave() {
@@ -621,11 +627,7 @@ async function handleEditSave() {
 
   state.editSaving = true;
   const saveBtn = $('#ea-save');
-  const origText = saveBtn?.textContent || 'Save Changes';
-  if (saveBtn) {
-    saveBtn.textContent = 'Saving...';
-    saveBtn.disabled = true;
-  }
+  morphButton(saveBtn, 'saving', 'Saving...');
 
   try {
     const changes = {
@@ -655,13 +657,16 @@ async function handleEditSave() {
     state.appointment = { ...appt, ...changes };
     renderHeader();
     renderBody();
+    morphButton(saveBtn, 'saved', 'Saved');
     showToast('Appointment updated', 'success');
+    await waitMs(850);
+    morphButton(saveBtn, 'idle');
     closeEditModal();
   } catch (err) {
     console.error('[edit] save failed', err);
     showToast(err.message || 'Could not save changes', 'error');
     state.editSaving = false;
-    if (saveBtn) saveBtn.textContent = origText;
+    morphButton(saveBtn, 'idle');
     updateEditSaveState();
   }
 }
@@ -789,6 +794,8 @@ async function doFollowupSave() {
   }
 
   state.saving = true;
+  const fuSaveBtn = $('#fu-save');
+  morphButton(fuSaveBtn, 'saving', 'Saving...');
   let markedSeen = false;
   try {
     await updateStatus(state.appointment.id, 'seen', '', state.clinicId);
@@ -809,8 +816,10 @@ async function doFollowupSave() {
       });
     }
 
+    morphButton(fuSaveBtn, 'saved', 'Saved');
     showToast('Marked seen', 'success');
-    setTimeout(() => history.back(), 400);
+    await waitMs(750);
+    history.back();
   } catch (err) {
     console.error(err);
     showToast(
@@ -818,6 +827,8 @@ async function doFollowupSave() {
       'error'
     );
     state.saving = false;
+    morphButton(fuSaveBtn, 'idle');
+    if (fuSaveBtn) fuSaveBtn.disabled = false;
   }
 }
 
@@ -900,15 +911,22 @@ async function doRescheduleSave() {
       }
     }
 
+    const resSaveBtn = $('#res-save');
+    morphButton(resSaveBtn, 'saving', 'Saving...');
     await rescheduleAppt(state.appointment.id, newDate, newSlot, state.clinicId);
     invalidateOccupancy(state.clinicId, state.appointment.date);
     invalidateOccupancy(state.clinicId, newDate);
+    morphButton(resSaveBtn, 'saved', 'Moved');
     showToast('Appointment moved', 'success');
-    setTimeout(() => history.back(), 400);
+    await waitMs(750);
+    history.back();
   } catch (err) {
     console.error(err);
     showToast('Could not move', 'error');
     state.saving = false;
+    const resSaveBtn = $('#res-save');
+    morphButton(resSaveBtn, 'idle');
+    if (resSaveBtn) resSaveBtn.disabled = false;
   }
 }
 

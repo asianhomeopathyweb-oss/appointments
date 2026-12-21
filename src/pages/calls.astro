@@ -98,6 +98,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     import { showToast } from '../js/lib/toast.js';
     import { esc } from '../js/lib/format.js';
     import { fmtDate, fmtSlot } from '../js/date-utils.js';
+    import { syncSlidingPill } from '../js/lib/ui-fx.js';
 
     const $ = (sel) => document.querySelector(sel);
 
@@ -134,10 +135,12 @@ import AppLayout from '../layouts/AppLayout.astro';
       root.innerHTML = options.map((opt) => {
         const active = state.viewClinicFilter === opt.value;
         const cls = active
-          ? 'px-2.5 h-7 rounded-md text-[11.5px] font-bold bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer'
-          : 'px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
-        return `<button type="button" data-calls-clinic="${esc(opt.value)}" class="${cls}">${esc(opt.label)}</button>`;
+          ? 'relative z-10 px-2.5 h-7 rounded-md text-[11.5px] font-bold text-white transition-colors cursor-pointer'
+          : 'relative z-10 px-2.5 h-7 rounded-md text-[11.5px] font-semibold text-ink-mute hover:text-ink transition-colors cursor-pointer';
+        return `<button type="button" data-calls-clinic="${esc(opt.value)}" ${active ? 'data-active-pill="1"' : ''} class="${cls}">${esc(opt.label)}</button>`;
       }).join('');
+      const activeBtn = root.querySelector('[data-active-pill="1"]');
+      if (activeBtn) syncSlidingPill(root, activeBtn, 'bg-blue-700 rounded-md shadow-2xs');
       root.querySelectorAll('[data-calls-clinic]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const next = btn.getAttribute('data-calls-clinic');

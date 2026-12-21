@@ -113,7 +113,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       <div id="fu-pending-note" class="hidden mb-3 p-3 rounded-lg bg-orange-50 text-[12px] text-orange-700 border border-orange-200"></div>
       <div class="flex gap-3">
         <button id="fu-back" type="button" class="flex-1 h-10 rounded-xl bg-white text-ink border border-hairline text-[13px] font-semibold">Back</button>
-        <button id="fu-save" type="button" class="flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[13px] font-bold">Save &amp; Mark Seen</button>
+        <button id="fu-save" type="button" class="btn-press flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[13px] font-bold">Save &amp; Mark Seen</button>
       </div>
     </div>
 
@@ -130,7 +130,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
       <div class="flex gap-3 mt-4">
         <button id="res-back" type="button" class="flex-1 h-10 rounded-xl bg-white text-ink border border-hairline text-[13px] font-semibold">Back</button>
-        <button id="res-save" type="button" class="flex-1 h-10 rounded-xl bg-orange-400 hover:bg-orange-500 text-white text-[13px] font-bold">Move</button>
+        <button id="res-save" type="button" class="btn-press flex-1 h-10 rounded-xl bg-orange-400 hover:bg-orange-500 text-white text-[13px] font-bold">Move</button>
       </div>
     </div>
 
@@ -215,13 +215,17 @@ import AppLayout from '../layouts/AppLayout.astro';
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block text-[11px] font-bold tracking-widest text-slate-500 uppercase mb-1.5">Date</label>
-          <input id="ea-date" type="date"
-            class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 transition-all" />
+          <div class="relative">
+            <input id="ea-date" type="date"
+              class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 transition-all" />
+          </div>
         </div>
         <div>
           <label class="block text-[11px] font-bold tracking-widest text-slate-500 uppercase mb-1.5">Slot</label>
-          <select id="ea-slot"
-            class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 transition-all"></select>
+          <div class="relative">
+            <select id="ea-slot"
+              class="w-full h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-[14px] focus:bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 transition-all"></select>
+          </div>
         </div>
       </div>
 
@@ -259,7 +263,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       <button id="ea-cancel" type="button"
         class="flex-1 h-11 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[13px] font-semibold transition-colors">Cancel</button>
       <button id="ea-save" type="button"
-        class="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[13px] font-bold transition-colors shadow-sm">Save Changes</button>
+        class="btn-press flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[13px] font-bold transition-colors disabled:opacity-45 disabled:cursor-not-allowed shadow-sm">Save Changes</button>
     </div>
   </div>
 

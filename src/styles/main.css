@@ -43,9 +43,44 @@
   .focus-ring {
     @apply focus:outline-none focus:shadow-focus focus:border-accent;
   }
+
+  .btn-press {
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
+  }
+  .btn-press:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .pill-slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, #eaf1fa 0%, #f6f9fe 48%, #eaf1fa 100%);
+    background-size: 200% 100%;
+    animation: ui-shimmer 1.35s ease-in-out infinite;
+  }
+
+  .valid-tick-icon {
+    transition: opacity 180ms ease-out, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes ui-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none !important;
+    background: #eaf1fa !important;
+  }
   *,
   *::before,
   *::after {

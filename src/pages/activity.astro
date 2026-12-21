@@ -23,12 +23,14 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
 
     <!-- Filter Pills -->
-    <div id="act-filters" class="flex gap-2 overflow-x-auto pb-2 mb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <button type="button" data-cat="all" class="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-ink text-white shadow-md transition-all">All Activity</button>
-      <button type="button" data-cat="appointments" class="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-white text-ink-mute hover:border-accent transition-all">Appointments</button>
-      <button type="button" data-cat="followups" class="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-white text-ink-mute hover:border-accent transition-all">Follow-ups</button>
-      <button type="button" data-cat="calls" class="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-white text-ink-mute hover:border-accent transition-all">Calls</button>
-      <button type="button" data-cat="patients" class="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-white text-ink-mute hover:border-accent transition-all">Patients</button>
+    <div class="overflow-x-auto pb-2 mb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div id="act-filters" class="relative inline-flex gap-1.5 bg-surface border border-hairline p-1 rounded-xl shadow-2xs">
+        <button type="button" data-cat="all" class="relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-white transition-colors">All Activity</button>
+        <button type="button" data-cat="appointments" class="relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-ink-mute hover:text-ink transition-colors">Appointments</button>
+        <button type="button" data-cat="followups" class="relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-ink-mute hover:text-ink transition-colors">Follow-ups</button>
+        <button type="button" data-cat="calls" class="relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-ink-mute hover:text-ink transition-colors">Calls</button>
+        <button type="button" data-cat="patients" class="relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-ink-mute hover:text-ink transition-colors">Patients</button>
+      </div>
     </div>
 
     <!-- Activity List -->
@@ -45,6 +47,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     import { getActiveClinicId } from '../js/lib/clinic-context.js';
     import { listRecent } from '../js/activity.js';
     import { fmtDate, todayISO, addDays } from '../js/date-utils.js';
+    import { syncSlidingPill } from '../js/lib/ui-fx.js';
 
     const $ = (sel) => document.querySelector(sel);
 
@@ -175,18 +178,26 @@ import AppLayout from '../layouts/AppLayout.astro';
     }
 
     function wireFilters() {
-      document.querySelectorAll('[data-cat]').forEach((el) => {
+      const wrap = $('#act-filters');
+      const syncActPill = () => {
+        document.querySelectorAll('#act-filters [data-cat]').forEach((x) => {
+          const active = x.getAttribute('data-cat') === state.filter;
+          x.className = active
+            ? 'relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-white transition-colors'
+            : 'relative z-10 shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold text-ink-mute hover:text-ink transition-colors';
+          if (active && wrap) syncSlidingPill(wrap, x, 'bg-ink rounded-lg shadow-2xs');
+        });
+      };
+
+      document.querySelectorAll('#act-filters [data-cat]').forEach((el) => {
         el.addEventListener('click', () => {
           state.filter = el.getAttribute('data-cat');
-          document.querySelectorAll('[data-cat]').forEach((x) => {
-            const active = x.getAttribute('data-cat') === state.filter;
-            x.className = active
-              ? 'shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-ink text-white shadow-md transition-all'
-              : 'shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border border-hairline bg-white text-ink-mute hover:border-accent transition-all';
-          });
+          syncActPill();
           render();
         });
       });
+
+      syncActPill();
     }
 
     async function load() {

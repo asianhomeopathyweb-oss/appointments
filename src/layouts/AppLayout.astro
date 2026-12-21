@@ -34,12 +34,11 @@ const path = Astro.url.pathname;
     #pharmacy-iframe {
       display: block;
       will-change: transform;
-      touch-action: pan-y !important;
     }
   </style>
 </head>
-<body class="min-h-screen bg-canvas text-ink">
-  <div class="flex h-screen overflow-hidden">
+<body class="min-h-[100dvh] bg-canvas text-ink">
+  <div class="flex h-[100dvh] overflow-hidden">
     <AppSidebar path={path} />
 
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -48,7 +47,7 @@ const path = Astro.url.pathname;
       </AppHeader>
 
       <!-- Main Content -->
-      <main class="flex-1 overflow-y-auto bg-canvas">
+      <main class="flex-1 min-h-0 overflow-y-auto bg-canvas">
         <slot />
       </main>
     </div>
@@ -59,17 +58,17 @@ const path = Astro.url.pathname;
   
   <div id="billing-drawer" class="hidden fixed z-[100] inset-0 w-full bg-white transition-all duration-300 opacity-0 block"
        style="height: 100dvh; max-height: 100dvh;">
-    <div class="h-[52px] border-b border-hairline flex items-center justify-between px-4 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
-      <div id="billing-drawer-title" class="text-[14px] font-bold text-ink">BillBook — Invoice</div>
+    <div class="h-[42px] border-b border-hairline flex items-center justify-between px-3.5 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
+      <div id="billing-drawer-title" class="text-[13.5px] font-bold text-ink truncate">BillBook — Invoice</div>
       <button id="billing-close" type="button" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute">
         <i class="bi bi-x-lg"></i>
       </button>
     </div>
-    <div class="absolute left-0 right-0 bottom-0 overflow-hidden" style="top: 52px;">
+    <div class="absolute left-0 right-0 bottom-0 overflow-hidden" style="top: 42px;">
       <iframe
         id="billing-iframe"
         class="w-full h-full border-none block"
-        style="width: 100%; height: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;"
+        style="width: 100%; height: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;"
       ></iframe>
     </div>
   </div>
@@ -79,17 +78,17 @@ const path = Astro.url.pathname;
 
   <div id="pharmacy-drawer" class="hidden fixed z-[100] inset-0 w-full bg-white transition-all duration-300 opacity-0 block"
        style="height: 100dvh; max-height: 100dvh;">
-    <div class="h-[52px] border-b border-hairline flex items-center justify-between px-4 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
-      <div id="pharmacy-drawer-title" class="text-[14px] font-bold text-ink">Pharmacy</div>
+    <div class="h-[42px] border-b border-hairline flex items-center justify-between px-3.5 bg-surface-hover/50 absolute top-0 left-0 right-0 z-10">
+      <div id="pharmacy-drawer-title" class="text-[13.5px] font-bold text-ink truncate">Pharmacy</div>
       <button id="pharmacy-close" type="button" aria-label="Close Pharmacy" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-surface-hover text-ink-mute cursor-pointer">
         <i class="bi bi-x-lg"></i>
       </button>
     </div>
-    <div class="absolute left-0 right-0 bottom-0 overflow-hidden" style="top: 52px;">
+    <div class="absolute left-0 right-0 bottom-0 overflow-hidden" style="top: 42px;">
       <iframe
         id="pharmacy-iframe"
         class="w-full h-full border-none block"
-        style="width: 100%; height: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;"
+        style="width: 100%; height: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;"
       ></iframe>
     </div>
   </div>

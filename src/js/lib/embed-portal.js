@@ -36,13 +36,31 @@ export async function initEmbedPortal() {
   const embedKey = iframe.dataset.embedKey || 'embed';
   const embedVal = iframe.dataset.embedVal || 'true';
   const clinicKey = iframe.dataset.clinicKey || 'clinicId';
-  const extLink = document.querySelector('[data-embed-external-link]');
+  const extLinks = document.querySelectorAll('[data-embed-external-link]');
 
   const syncExternalLink = (clinicId) => {
-    if (extLink) {
-      extLink.href = buildUrl(origin, basePath, clinicKey, clinicId);
-    }
+    const href = buildUrl(origin, basePath, clinicKey, clinicId);
+    extLinks.forEach((el) => {
+      el.href = href;
+    });
   };
+
+  const sidebar = document.getElementById('desktop-sidebar');
+  const expandBtns = document.querySelectorAll('[data-embed-expand-btn]');
+  if (sidebar && expandBtns.length > 0) {
+    let expanded = false;
+    expandBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        expanded = !expanded;
+        sidebar.classList.toggle('md:flex', !expanded);
+        expandBtns.forEach((b) => {
+          b.innerHTML = expanded
+            ? '<i class="bi bi-arrows-angle-contract text-[11px] text-accent"></i><span>Show Menu</span>'
+            : '<i class="bi bi-arrows-angle-expand text-[11px] text-ink-mute"></i><span>Full Width</span>';
+        });
+      });
+    });
+  }
 
   const initialClinicId = getActiveClinicId();
   syncExternalLink(initialClinicId);

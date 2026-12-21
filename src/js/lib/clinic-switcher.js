@@ -3,6 +3,7 @@ import { esc } from './format.js';
 
 const ATTENDANCE_ORIGIN = 'https://attendance.asianhomeocare.in';
 let _docListenerBound = false;
+let _renderSlotsRef = null;
 
 export function initClinicSwitcher(user) {
   if (!user || !user.clinicIds || user.clinicIds.length === 0) return;
@@ -95,6 +96,7 @@ export function initClinicSwitcher(user) {
               ATTENDANCE_ORIGIN
             );
           } catch {}
+          window.dispatchEvent(new CustomEvent('ah:clinic-switched', { detail: { clinicId: nextClinicId } }));
           menu.hidden = true;
           renderAllSlots();
           return;
@@ -109,10 +111,14 @@ export function initClinicSwitcher(user) {
     renderSlot('clinic-switcher-slot-sidebar');
   };
 
+  _renderSlotsRef = renderAllSlots;
   renderAllSlots();
 
   if (!_docListenerBound) {
     _docListenerBound = true;
+    window.addEventListener('ah:clinic-switched-external', () => {
+      try { _renderSlotsRef && _renderSlotsRef(); } catch {}
+    });
     document.addEventListener('click', (e) => {
       ['clinic-switcher-slot-desktop', 'clinic-switcher-slot-mobile', 'clinic-switcher-slot-sidebar'].forEach((slotId) => {
         const slot = document.getElementById(slotId);

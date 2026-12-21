@@ -61,24 +61,16 @@ const btnCls =
     <!-- Divider -->
     <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
-    <!-- Ecosystem Links & Actions -->
-    <button id="sidebar-billing-btn" type="button" class={btnCls}>
-      <i class="bi bi-receipt text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Create Invoice</span>
-    </button>
+    <!-- BillBook Links (Admin + Staff) -->
+    <a href="/invoice" class={navCls('/invoice')}>
+      {isActive('/invoice') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-receipt ${iconCls('/invoice', 'text-sky-300/80 group-hover:text-sky-200')}`}></i> <span>Create Invoice</span>
+    </a>
 
-    <button id="sidebar-payment-in-btn" type="button" class={btnCls}>
-      <i class="bi bi-cash-coin text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Payment-In</span>
-    </button>
-
-    <!-- Pharmacy Section -->
-    <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
-    <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-emerald-300/75">Pharmacy</div>
-    <button id="sidebar-pharmacy-stock-btn" type="button" class={btnCls}>
-      <i class="bi bi-capsule text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Stock</span>
-    </button>
-    <button id="sidebar-pharmacy-order-btn" type="button" class={btnCls}>
-      <i class="bi bi-cart3 text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Orders</span>
-    </button>
+    <a href="/sales" class={navCls('/sales')}>
+      {isActive('/sales') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+      <i class={`bi bi-journal-text ${iconCls('/sales', 'text-sky-300/80 group-hover:text-sky-200')}`}></i> <span>Sales</span>
+    </a>
 
     <!-- Divider -->
     <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
@@ -133,6 +125,9 @@ const btnCls =
       </button>
     </div>
 
+    <!-- Clinic Switcher (Mobile Drawer) -->
+    <div id="clinic-switcher-slot-mobile-drawer" data-admin-only="true" class="px-2.5 pt-2.5 pb-1 relative"></div>
+
     <nav class="flex flex-col gap-1 px-2.5 py-2.5 flex-1 overflow-y-auto" aria-label="Mobile Main">
       <!-- Dashboard (Admin Only - Mobile) -->
       <a href="/dashboard" data-admin-only="true" class={navCls('/dashboard')}>
@@ -164,24 +159,16 @@ const btnCls =
       <!-- Divider (Mobile) -->
       <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
 
-      <!-- Ecosystem Links (Mobile) -->
-      <button id="mobile-billing-btn" type="button" class={btnCls}>
-        <i class="bi bi-receipt text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Create Invoice</span>
-      </button>
+      <!-- BillBook Links (Mobile - Admin + Staff) -->
+      <a href="/invoice" class={navCls('/invoice')}>
+        {isActive('/invoice') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-receipt ${iconCls('/invoice', 'text-sky-300/80 group-hover:text-sky-200')}`}></i> <span>Create Invoice</span>
+      </a>
 
-      <button id="mobile-payment-in-btn" type="button" class={btnCls}>
-        <i class="bi bi-cash-coin text-[14px] text-sky-300/80 group-hover:text-sky-200 transition-colors"></i> <span>Payment-In</span>
-      </button>
-
-      <!-- Pharmacy Section (Mobile) -->
-      <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>
-      <div class="px-2.5 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-emerald-300/75">Pharmacy</div>
-      <button id="mobile-pharmacy-stock-btn" type="button" class={btnCls}>
-        <i class="bi bi-capsule text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Stock</span>
-      </button>
-      <button id="mobile-pharmacy-order-btn" type="button" class={btnCls}>
-        <i class="bi bi-cart3 text-[14px] text-emerald-300/75 group-hover:text-emerald-200 transition-colors"></i> <span>Orders</span>
-      </button>
+      <a href="/sales" class={navCls('/sales')}>
+        {isActive('/sales') && <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400"></span>}
+        <i class={`bi bi-journal-text ${iconCls('/sales', 'text-sky-300/80 group-hover:text-sky-200')}`}></i> <span>Sales</span>
+      </a>
 
       <!-- Divider (Mobile) -->
       <div class="h-px bg-white/10 my-1.5 mx-1.5"></div>

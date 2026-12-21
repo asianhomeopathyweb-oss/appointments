@@ -1,0 +1,16 @@
+---
+import EmbedPortal from '../components/EmbedPortal.astro';
+---
+<EmbedPortal
+  pageTitle="Create Invoice"
+  iframeId="invoice-iframe"
+  iframeTitle="BillBook — Create Invoice"
+  origin="https://billbook.asianhomeocare.in"
+  basePath="/invoice.html"
+  embedKey="embed"
+  embedValue="true"
+  clinicKey="clinicId"
+  allow="clipboard-write"
+  adminOnly={false}
+  externalTitle="Open BillBook Create Invoice in a dedicated browser tab"
+/>

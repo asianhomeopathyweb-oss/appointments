@@ -137,28 +137,7 @@ const path = Astro.url.pathname;
     document.getElementById('billing-close')?.addEventListener('click', closeBillingDrawer);
     document.getElementById('billing-backdrop')?.addEventListener('click', closeBillingDrawer);
 
-    // Sidebar Billing & Payment-In Buttons
-    document.getElementById('sidebar-billing-btn')?.addEventListener('click', () => {
-      openBillingDrawer();
-    });
-    document.getElementById('sidebar-payment-in-btn')?.addEventListener('click', () => {
-      openPaymentInDrawer();
-    });
-
-    // Mobile Sidebar Billing & Payment-In Buttons
-    document.getElementById('mobile-billing-btn')?.addEventListener('click', () => {
-      closeDrawer();
-      setTimeout(() => openBillingDrawer(), 300);
-    });
-    document.getElementById('mobile-payment-in-btn')?.addEventListener('click', () => {
-      closeDrawer();
-      setTimeout(() => openPaymentInDrawer(), 300);
-    });
-
     // Desktop Header Quick Buttons
-    document.getElementById('header-billing-btn')?.addEventListener('click', () => {
-      openBillingDrawer();
-    });
     document.getElementById('header-payment-in-btn')?.addEventListener('click', () => {
       openPaymentInDrawer();
     });
@@ -169,23 +148,9 @@ const path = Astro.url.pathname;
       openPharmacyDrawer('orders');
     });
 
-    // Pharmacy Modal Close & Sidebar Buttons
+    // Pharmacy Modal Close Button
     document.getElementById('pharmacy-close')?.addEventListener('click', closePharmacyDrawer);
     document.getElementById('pharmacy-backdrop')?.addEventListener('click', closePharmacyDrawer);
-    document.getElementById('sidebar-pharmacy-stock-btn')?.addEventListener('click', () => {
-      openPharmacyDrawer('stock');
-    });
-    document.getElementById('sidebar-pharmacy-order-btn')?.addEventListener('click', () => {
-      openPharmacyDrawer('orders');
-    });
-    document.getElementById('mobile-pharmacy-stock-btn')?.addEventListener('click', () => {
-      closeDrawer();
-      setTimeout(() => openPharmacyDrawer('stock'), 300);
-    });
-    document.getElementById('mobile-pharmacy-order-btn')?.addEventListener('click', () => {
-      closeDrawer();
-      setTimeout(() => openPharmacyDrawer('orders'), 300);
-    });
 
     // Logout logic
     async function handleLogout() {

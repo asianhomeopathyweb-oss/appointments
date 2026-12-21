@@ -1,7 +1,6 @@
 ﻿import { listClinics, getActiveClinicId, setActiveClinicId, clinicName } from './clinic-context.js';
 import { esc } from './format.js';
 
-const ATTENDANCE_ORIGIN = 'https://attendance.asianhomeocare.in';
 let _docListenerBound = false;
 let _renderSlotsRef = null;
 
@@ -20,7 +19,7 @@ export function initClinicSwitcher(user) {
       const slot = document.getElementById(slotId);
       if (!slot) return;
 
-      const isSidebar = slotId === 'clinic-switcher-slot-sidebar';
+      const isSidebar = slotId === 'clinic-switcher-slot-sidebar' || slotId === 'clinic-switcher-slot-mobile-drawer';
 
       // If only 1 clinic, show a static chip/row
       if (clinics.length === 1) {
@@ -88,12 +87,13 @@ export function initClinicSwitcher(user) {
         const nextClinicId = target.dataset.clinic;
         setActiveClinicId(nextClinicId);
 
-        const attendanceIframe = document.getElementById('attendance-iframe');
-        if (attendanceIframe && attendanceIframe.contentWindow) {
+        const embedIframe = document.querySelector('iframe[data-embed-origin]');
+        const embedOrigin = embedIframe?.dataset?.embedOrigin;
+        if (embedIframe && embedIframe.contentWindow && embedOrigin) {
           try {
-            attendanceIframe.contentWindow.postMessage(
+            embedIframe.contentWindow.postMessage(
               { type: 'ah:setClinic', clinicId: nextClinicId },
-              ATTENDANCE_ORIGIN
+              embedOrigin
             );
           } catch {}
           window.dispatchEvent(new CustomEvent('ah:clinic-switched', { detail: { clinicId: nextClinicId } }));
@@ -109,6 +109,7 @@ export function initClinicSwitcher(user) {
     renderSlot('clinic-switcher-slot-desktop');
     renderSlot('clinic-switcher-slot-mobile');
     renderSlot('clinic-switcher-slot-sidebar');
+    renderSlot('clinic-switcher-slot-mobile-drawer');
   };
 
   _renderSlotsRef = renderAllSlots;
@@ -120,7 +121,7 @@ export function initClinicSwitcher(user) {
       try { _renderSlotsRef && _renderSlotsRef(); } catch {}
     });
     document.addEventListener('click', (e) => {
-      ['clinic-switcher-slot-desktop', 'clinic-switcher-slot-mobile', 'clinic-switcher-slot-sidebar'].forEach((slotId) => {
+      ['clinic-switcher-slot-desktop', 'clinic-switcher-slot-mobile', 'clinic-switcher-slot-sidebar', 'clinic-switcher-slot-mobile-drawer'].forEach((slotId) => {
         const slot = document.getElementById(slotId);
         const menu = document.getElementById(`cs-${slotId}-menu`);
         if (slot && menu && !slot.contains(e.target)) {

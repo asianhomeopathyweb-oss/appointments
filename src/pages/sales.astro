@@ -1,0 +1,16 @@
+---
+import EmbedPortal from '../components/EmbedPortal.astro';
+---
+<EmbedPortal
+  pageTitle="Sales"
+  iframeId="sales-iframe"
+  iframeTitle="BillBook — Sales"
+  origin="https://billbook.asianhomeocare.in"
+  basePath="/invoices.html"
+  embedKey="embed"
+  embedValue="true"
+  clinicKey="clinicId"
+  allow="clipboard-write"
+  adminOnly={false}
+  externalTitle="Open BillBook Sales in a dedicated browser tab"
+/>

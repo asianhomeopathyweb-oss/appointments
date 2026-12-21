@@ -1,87 +1,16 @@
 ---
-import AppLayout from '../layouts/AppLayout.astro';
+import EmbedPortal from '../components/EmbedPortal.astro';
 ---
-<AppLayout title="Attendance">
-  <a
-    id="attendance-external-link"
-    slot="header-right"
-    href="https://attendance.asianhomeocare.in/daily-log"
-    target="_blank"
-    rel="noopener noreferrer"
-    class="h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-accent-soft/70 hover:border-blue-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-    title="Open Attendance in a dedicated browser tab"
-  >
-    <i class="bi bi-box-arrow-up-right text-[11.5px] text-accent"></i>
-    <span class="hidden sm:inline">Open Tab</span>
-  </a>
-
-  <div class="w-full bg-canvas px-2 pt-2 pb-1">
-    <div class="bg-surface rounded-xl border border-hairline shadow-card overflow-hidden">
-      <iframe
-        id="attendance-iframe"
-        title="Attendance Portal"
-        allow="clipboard-write; geolocation"
-        class="w-full h-[calc(100vh-64px)] border-0"
-      ></iframe>
-    </div>
-  </div>
-
-  <script>
-    import { requireAuth, isAdmin } from '../js/lib/auth-guards.js';
-    import { getActiveClinicId } from '../js/lib/clinic-context.js';
-
-    const ATTENDANCE_ORIGIN = 'https://attendance.asianhomeocare.in';
-
-    function buildExternalUrl(clinicId) {
-      const qs = new URLSearchParams();
-      if (clinicId) qs.set('clinic', clinicId);
-      const q = qs.toString();
-      return `${ATTENDANCE_ORIGIN}/daily-log${q ? `?${q}` : ''}`;
-    }
-
-    function sendClinicToIframe(iframe, clinicId) {
-      if (!iframe || !iframe.contentWindow || !clinicId) return;
-      try {
-        iframe.contentWindow.postMessage(
-          { type: 'ah:setClinic', clinicId },
-          ATTENDANCE_ORIGIN
-        );
-      } catch {}
-    }
-
-    (async () => {
-      await requireAuth();
-      if (!isAdmin()) {
-        location.replace('/day');
-        return;
-      }
-
-      const iframe = document.getElementById('attendance-iframe');
-      const extLink = document.getElementById('attendance-external-link');
-      if (!iframe) return;
-
-      const syncExternalLink = (clinicId) => {
-        if (extLink) extLink.href = buildExternalUrl(clinicId);
-      };
-
-      const initialClinicId = getActiveClinicId();
-      syncExternalLink(initialClinicId);
-
-      // Re-sync latest clinic whenever the iframe finishes loading (e.g. post-login redirect)
-      iframe.addEventListener('load', () => {
-        const latestClinicId = getActiveClinicId();
-        syncExternalLink(latestClinicId);
-        sendClinicToIframe(iframe, latestClinicId);
-      });
-
-      window.addEventListener('ah:clinic-switched', (e) => {
-        const nextClinicId = e?.detail?.clinicId || getActiveClinicId();
-        syncExternalLink(nextClinicId);
-      });
-
-      const params = new URLSearchParams({ embed: '1' });
-      if (initialClinicId) params.set('clinic', initialClinicId);
-      iframe.src = `${ATTENDANCE_ORIGIN}/daily-log?${params.toString()}`;
-    })();
-  </script>
-</AppLayout>
+<EmbedPortal
+  pageTitle="Attendance"
+  iframeId="attendance-iframe"
+  iframeTitle="Attendance Portal"
+  origin="https://attendance.asianhomeocare.in"
+  basePath="/daily-log"
+  embedKey="embed"
+  embedValue="1"
+  clinicKey="clinic"
+  allow="clipboard-write; geolocation"
+  adminOnly={true}
+  externalTitle="Open Attendance in a dedicated browser tab"
+/>

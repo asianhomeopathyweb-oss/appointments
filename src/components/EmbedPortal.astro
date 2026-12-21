@@ -1,0 +1,53 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+
+const {
+  pageTitle,
+  iframeId = 'embed-portal-iframe',
+  iframeTitle,
+  origin,
+  basePath = '/',
+  embedKey = 'embed',
+  embedValue = 'true',
+  clinicKey = 'clinicId',
+  allow = 'clipboard-write',
+  adminOnly = false,
+  externalTitle = 'Open in a dedicated browser tab'
+} = Astro.props;
+---
+<AppLayout title={pageTitle}>
+  <a
+    data-embed-external-link="1"
+    slot="header-right"
+    href={`${origin}${basePath}`}
+    target="_blank"
+    rel="noopener noreferrer"
+    class="h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-accent-soft/70 hover:border-blue-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+    title={externalTitle}
+  >
+    <i class="bi bi-box-arrow-up-right text-[11.5px] text-accent"></i>
+    <span class="hidden sm:inline">Open Tab</span>
+  </a>
+
+  <div class="w-full bg-canvas px-2 pt-2 pb-1">
+    <div class="bg-surface rounded-xl border border-hairline shadow-card overflow-hidden">
+      <iframe
+        id={iframeId}
+        title={iframeTitle}
+        allow={allow}
+        data-embed-origin={origin}
+        data-embed-base={basePath}
+        data-embed-key={embedKey}
+        data-embed-val={embedValue}
+        data-clinic-key={clinicKey}
+        data-admin-only={adminOnly ? 'true' : 'false'}
+        class="w-full h-[calc(100vh-64px)] border-0"
+      ></iframe>
+    </div>
+  </div>
+
+  <script>
+    import { initEmbedPortal } from '../js/lib/embed-portal.js';
+    initEmbedPortal();
+  </script>
+</AppLayout>

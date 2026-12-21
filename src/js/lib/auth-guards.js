@@ -23,12 +23,13 @@ function bindMultiTabSync() {
 
     // Another tab switched the active clinic
     if (e.key === 'ah.activeClinicId' && e.newValue && Array.isArray(_me.clinicIds) && _me.clinicIds.includes(e.newValue)) {
-      const attendanceIframe = document.getElementById('attendance-iframe');
-      if (attendanceIframe && attendanceIframe.contentWindow) {
+      const embedIframe = document.querySelector('iframe[data-embed-origin]');
+      const embedOrigin = embedIframe?.dataset?.embedOrigin;
+      if (embedIframe && embedIframe.contentWindow && embedOrigin) {
         try {
-          attendanceIframe.contentWindow.postMessage(
+          embedIframe.contentWindow.postMessage(
             { type: 'ah:setClinic', clinicId: e.newValue },
-            'https://attendance.asianhomeocare.in'
+            embedOrigin
           );
         } catch {}
         window.dispatchEvent(new CustomEvent('ah:clinic-switched', { detail: { clinicId: e.newValue } }));

@@ -161,9 +161,29 @@ export async function get(id) {
 
 /**
  * Create a new appointment.
+ * Hard-blocks duplicate same-patient active bookings on the same date
+ * (no override allowed).
  */
-export async function create(payload) {
+export async function create(payload, options = {}) {
   const m = me();
+  const clinicIds = normalizeClinicIds([
+    payload.clinicId,
+    ...(Array.isArray(options.clinicIds) ? options.clinicIds : [])
+  ]);
+
+  if (payload.patientId && payload.date && clinicIds.length > 0) {
+    const existing = await listForPatient(clinicIds, payload.patientId);
+    const duplicate = existing.find(
+      (a) =>
+        a.deleted !== true &&
+        a.status !== "cancelled" &&
+        a.date === payload.date
+    );
+    if (duplicate) {
+      throw new Error("This patient already has an active appointment on this date.");
+    }
+  }
+
   const now = serverTimestamp();
   const record = {
     ...payload,

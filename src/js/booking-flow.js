@@ -251,7 +251,6 @@ async function selectPatient(patient) {
   if (results) results.innerHTML = '';
 
   try {
-    // Check visit history across all shared twin clinics (e.g. ah-ubl + ah-dwr)
     const history = await listForPatient(state.sharedClinicIds, patient.id);
     const activeHistory = (history || []).filter((a) => a.status !== 'cancelled');
 
@@ -301,19 +300,20 @@ async function evaluateSlotConflict(slot, { bypassCache = false } = {}) {
   }
 
   const duration = slotsForType(state.type, state.schedule && state.schedule.newPatientSlots);
-  let occ = { count: 0, conflict: null };
+  let occ = { count: 0, conflict: null, samePatientConflict: null, sameDayPatientConflict: null };
   try {
     occ = await checkSlotOccupancy({
       clinicId: state.clinicId,
       clinicIds: state.sharedClinicIds,
       dateISO: state.dateISO,
       slot,
+      patientId: state.patient ? state.patient.id : null,
       durationSlots: duration,
       bypassCache
     });
   } catch {}
 
-  state.slotConflict = occ.count > 0 ? occ.conflict : null;
+  state.slotConflict = occ.sameDayPatientConflict || occ.samePatientConflict || (occ.count > 0 ? occ.conflict : null);
   return occ;
 }
 
@@ -457,7 +457,25 @@ function renderSlotGrid() {
   root.querySelectorAll('[data-slot]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const slot = btn.getAttribute('data-slot');
-      const occ = await evaluateSlotConflict(slot, { bypassCache: true }) || { count: 0, conflict: null };
+      const occ = await evaluateSlotConflict(slot, { bypassCache: true }) || {
+        count: 0,
+        conflict: null,
+        samePatientConflict: null,
+        sameDayPatientConflict: null
+      };
+
+      const dup = occ.sameDayPatientConflict || occ.samePatientConflict;
+      if (dup) {
+        const whereLabel = state.sharedClinicIds.length > 1 && dup.clinicId
+          ? ` (${clinicCode(dup.clinicId)})`
+          : '';
+        showToast(
+          `${state.patient?.name || 'This patient'} already has an active booking today at ${dup.slotRangeLabel || fmtSlot(dup.startSlot)}${whereLabel}.`,
+          'error'
+        );
+        renderSameFamilyGuard();
+        return;
+      }
 
       if (occ.count > 0 && !isMultiSlotBlockConflict(occ.conflict)) {
         const who = formatConflictName(occ.conflict);
@@ -808,11 +826,25 @@ async function save() {
       clinicIds: state.sharedClinicIds,
       dateISO: state.dateISO,
       slot: state.slot,
+      patientId: state.patient.id,
       durationSlots: duration,
       bypassCache: true
     });
   } catch {
-    occ = { count: 0, conflict: null };
+    occ = { count: 0, conflict: null, samePatientConflict: null, sameDayPatientConflict: null };
+  }
+
+  const dup = occ.sameDayPatientConflict || occ.samePatientConflict;
+  if (dup) {
+    const whereLabel = state.sharedClinicIds.length > 1 && dup.clinicId
+      ? ` (${clinicCode(dup.clinicId)})`
+      : '';
+    showToast(
+      `${state.patient.name} already has an active booking today at ${dup.slotRangeLabel || fmtSlot(dup.startSlot)}${whereLabel}.`,
+      'error'
+    );
+    resetSaveBtns();
+    return;
   }
 
   state.slotConflict = occ.count > 0 ? occ.conflict : null;
@@ -857,8 +889,10 @@ async function save() {
   };
 
   try {
-    const createdId = await createAppointment(payload);
-    invalidateOccupancy(state.clinicId, state.dateISO);
+    const createdId = await createAppointment(payload, {
+      clinicIds: state.sharedClinicIds
+    });
+    invalidateOccupancy(state.sharedClinicIds, state.dateISO);
 
     if (state.followupId) {
       try {
@@ -887,7 +921,7 @@ async function save() {
     await waitMs(750);
     location.replace(`/day?${backParams.toString()}`);
   } catch (err) {
-    showToast('Could not save appointment', 'error');
+    showToast(err?.message || 'Could not save appointment', 'error');
     resetSaveBtns();
   }
 }

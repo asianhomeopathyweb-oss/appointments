@@ -130,7 +130,7 @@ export async function findCoveringAppointment(clinicId, dateISO, slot, providedS
   if (targetIndex === -1) return null;
 
   for (const a of rows) {
-    if (a.status === "cancelled") continue;
+    if (a.deleted === true || a.status === "cancelled") continue;
     const duration = Math.max(1, Number(a.durationSlots) || 1);
     if (duration <= 1) continue;
 
@@ -142,6 +142,7 @@ export async function findCoveringAppointment(clinicId, dateISO, slot, providedS
       return {
         id: a.id,
         clinicId: a.clinicId || clinicId,
+        patientId: a.patientId || "",
         patientName: a.patientName || "Patient",
         status: a.status || "booked",
         startSlot: a.slot,
@@ -160,12 +161,15 @@ export async function checkSlotOccupancy({
   clinicIds,
   dateISO,
   slot,
+  patientId = null,
   excludeApptId,
   durationSlots = 1,
   bypassCache = false
 }) {
   const ids = normalizeClinicIds(clinicIds && clinicIds.length ? clinicIds : clinicId);
-  if (ids.length === 0 || !dateISO || !slot) return { count: 0, conflict: null };
+  if (ids.length === 0 || !dateISO || !slot) {
+    return { count: 0, conflict: null, samePatientConflict: null, sameDayPatientConflict: null };
+  }
 
   const primaryClinicId = clinicId || ids[0];
 
@@ -189,16 +193,38 @@ export async function checkSlotOccupancy({
   const allSlots = [...slotSet].sort((a, b) => a.localeCompare(b));
   const targetIndex = allSlots.indexOf(slot);
 
-  if (targetIndex === -1) return { count: 0, conflict: null };
+  if (targetIndex === -1) {
+    return { count: 0, conflict: null, samePatientConflict: null, sameDayPatientConflict: null };
+  }
 
   const targetEndIndex = targetIndex + Math.max(1, Number(durationSlots) || 1);
 
   let count = 0;
   let conflict = null;
+  let samePatientConflict = null;
+  let sameDayPatientConflict = null;
 
   for (const a of rows) {
+    if (a.deleted === true) continue;
     if (a.id === excludeApptId) continue;
     if (a.status === "cancelled") continue;
+
+    const apptSched = schedulesByClinic.get(a.clinicId) || primarySchedule;
+    const range = formatAppointmentRange(a, apptSched, allSlots);
+
+    if (patientId && a.patientId === patientId && !sameDayPatientConflict) {
+      sameDayPatientConflict = {
+        id: a.id,
+        clinicId: a.clinicId || primaryClinicId,
+        patientId: a.patientId || "",
+        patientName: a.patientName || "Patient",
+        status: a.status || "booked",
+        startSlot: a.slot,
+        endSlot: range.endSlot,
+        slotRangeLabel: range.label,
+        durationSlots: Math.max(1, Number(a.durationSlots) || 1)
+      };
+    }
 
     const startIndex = allSlots.indexOf(a.slot);
     if (startIndex === -1) continue;
@@ -212,23 +238,28 @@ export async function checkSlotOccupancy({
     if (overlaps) {
       count++;
       const isDurationConflict = targetIndex !== startIndex || duration > 1;
-      const apptSched = schedulesByClinic.get(a.clinicId) || primarySchedule;
-      const range = formatAppointmentRange(a, apptSched, allSlots);
+      const item = {
+        id: a.id,
+        clinicId: a.clinicId || primaryClinicId,
+        patientId: a.patientId || "",
+        patientName: a.patientName || "Patient",
+        status: a.status || "booked",
+        startSlot: a.slot,
+        endSlot: range.endSlot,
+        slotRangeLabel: range.label,
+        durationSlots: duration,
+        isDurationConflict
+      };
+
       if (!conflict || (isDurationConflict && !conflict.isDurationConflict)) {
-        conflict = {
-          id: a.id,
-          clinicId: a.clinicId || primaryClinicId,
-          patientName: a.patientName || "Patient",
-          status: a.status || "booked",
-          startSlot: a.slot,
-          endSlot: range.endSlot,
-          slotRangeLabel: range.label,
-          durationSlots: duration,
-          isDurationConflict
-        };
+        conflict = item;
+      }
+
+      if (patientId && a.patientId === patientId && !samePatientConflict) {
+        samePatientConflict = item;
       }
     }
   }
 
-  return { count, conflict };
+  return { count, conflict, samePatientConflict, sameDayPatientConflict };
 }

@@ -213,7 +213,7 @@ export async function updatePatient(id, changes) {
   }
 
   clearClinicCache();
-  try { await writeAudit('patient_updated', id); } catch {}
+  try { await writeAudit('patient_updated', id, patch.clinicId || null); } catch {}
   return true;
 }
 

@@ -4,7 +4,7 @@
 
 import { esc } from './lib/format.js';
 import { me, isAdmin } from './lib/auth-guards.js';
-import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml } from './lib/clinic-context.js';
+import { getActiveClinicId, getSharedPatientClinicIds, clinicName, clinicCode, clinicBadgeHtml } from './lib/clinic-context.js';
 import { get as getPatient, fetchAll as fetchAllPatients, updatePatient, mergePatients, deletePatient, checkPatientReferences } from './patients.js';
 import { listForPatient as listApptsForPatient } from './appointments.js';
 import { listForPatient as listFollowupsForPatient, FOLLOWUP_CATEGORIES } from './followups.js';
@@ -620,9 +620,34 @@ function renderError(msg) {
 }
 
 // ---------- edit patient modal ----------
+function populateEditClinicSelect(currentClinicId) {
+  const wrap = $('#ep-clinic-wrap');
+  const sel = $('#ep-clinic');
+  if (!wrap || !sel) return;
+
+  if (state.sharedClinicIds.length <= 1) {
+    wrap.classList.add('hidden');
+    sel.innerHTML = '';
+    return;
+  }
+
+  const options = [...state.sharedClinicIds];
+  if (currentClinicId && !options.includes(currentClinicId)) {
+    options.unshift(currentClinicId);
+  }
+
+  sel.innerHTML = options.map((cid) => {
+    const label = `${clinicName(cid)} (${clinicCode(cid)})`;
+    return `<option value="${esc(cid)}">${esc(label)}</option>`;
+  }).join('');
+  sel.value = currentClinicId || state.clinicId || options[0];
+  wrap.classList.remove('hidden');
+}
+
 function openEditModal() {
   const p = state.patient;
 
+  populateEditClinicSelect(p.clinicId || state.clinicId);
   $('#ep-name').value = p.name || '';
   $('#ep-phone').value = p.phone || '';
   $('#ep-sex').value = p.sex || 'Male';
@@ -694,6 +719,12 @@ async function savePatient() {
     ...referralData
   };
 
+  const clinicWrap = $('#ep-clinic-wrap');
+  const clinicSel = $('#ep-clinic');
+  if (clinicWrap && !clinicWrap.classList.contains('hidden') && clinicSel?.value) {
+    changes.clinicId = clinicSel.value;
+  }
+
   try {
     await updatePatient(state.patientId, changes);
     showToast('Patient updated', 'success');
@@ -738,9 +769,12 @@ function wireEditModal() {
     });
   }
 
-  ['#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address'].forEach((sel) => {
+  ['#ep-clinic', '#ep-phone', '#ep-age', '#ep-age-unit', '#ep-sex', '#ep-address'].forEach((sel) => {
     const el = $(sel);
-    if (el) el.addEventListener('input', updateSaveState);
+    if (el) {
+      el.addEventListener('input', updateSaveState);
+      el.addEventListener('change', updateSaveState);
+    }
   });
 
   epReferralCtrl.wire(updateSaveState);

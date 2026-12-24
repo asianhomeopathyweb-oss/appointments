@@ -1,4 +1,14 @@
 ---
+const rawPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const isOn = (href) => rawPath === href;
+const mintBtnCls = (href) =>
+  isOn(href)
+    ? 'h-7 px-2.5 rounded-lg border border-emerald-300 bg-mint-soft text-[12px] font-semibold text-mint-ink inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer'
+    : 'h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-mint-soft/70 hover:border-emerald-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer';
+const salesBtnCls = (href) =>
+  isOn(href)
+    ? 'h-7 px-2.5 rounded-lg border border-blue-300 bg-accent-soft text-[12px] font-semibold text-accent inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer'
+    : 'h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-accent-soft/70 hover:border-blue-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer';
 ---
 
 <!-- Desktop Header -->
@@ -10,15 +20,15 @@
 
   <div class="flex items-center justify-end gap-2 shrink-0 ml-auto">
     <div class="inline-flex items-center gap-1.5">
-      <button id="header-pharmacy-stock-btn" type="button" class="h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-mint-soft/70 hover:border-emerald-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <a id="header-pharmacy-stock-btn" href="/stock" class={mintBtnCls('/stock')}>
         <i class="bi bi-capsule text-[12.5px] text-mint-ink"></i>
         <span>Stock</span>
-      </button>
+      </a>
 
-      <button id="header-pharmacy-order-btn" type="button" class="h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-mint-soft/70 hover:border-emerald-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <a id="header-pharmacy-order-btn" href="/orders" class={mintBtnCls('/orders')}>
         <i class="bi bi-cart-plus text-[12.5px] text-mint-ink"></i>
         <span>Order</span>
-      </button>
+      </a>
     </div>
 
     <div class="h-3.5 w-px bg-hairline mx-0.5"></div>
@@ -29,7 +39,7 @@
         <span>Create Invoice</span>
       </a>
 
-      <a id="header-sales-btn" href="/sales" class="h-7 px-2.5 rounded-lg border border-hairline bg-surface hover:bg-accent-soft/70 hover:border-blue-200 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+      <a id="header-sales-btn" href="/sales" class={salesBtnCls('/sales')}>
         <i class="bi bi-journal-text text-[12.5px] text-accent"></i>
         <span>Sales</span>
       </a>

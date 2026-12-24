@@ -12,6 +12,7 @@ const {
   clinicKey = 'clinicId',
   allow = 'clipboard-write',
   adminOnly = false,
+  reloadOnClinicSwitch = false,
   externalTitle = 'Open in a dedicated browser tab'
 } = Astro.props;
 ---
@@ -51,6 +52,7 @@ const {
       data-embed-val={embedValue}
       data-clinic-key={clinicKey}
       data-admin-only={adminOnly ? 'true' : 'false'}
+      data-reload-on-clinic={reloadOnClinicSwitch ? 'true' : 'false'}
       class="w-full h-full border-0 block"
       style="-webkit-overflow-scrolling: touch; overscroll-behavior: contain;"
     ></iframe>

@@ -74,6 +74,11 @@ export async function initEmbedPortal() {
   window.addEventListener('ah:clinic-switched', (e) => {
     const nextClinicId = e?.detail?.clinicId || getActiveClinicId();
     syncExternalLink(nextClinicId);
+    if (iframe.dataset.reloadOnClinic === 'true') {
+      iframe.src = buildUrl(origin, basePath, clinicKey, nextClinicId, {
+        [embedKey]: embedVal
+      });
+    }
   });
 
   iframe.src = buildUrl(origin, basePath, clinicKey, initialClinicId, {

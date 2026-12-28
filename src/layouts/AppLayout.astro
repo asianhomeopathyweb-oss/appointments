@@ -76,7 +76,7 @@ const path = Astro.url.pathname;
     import { initClinicSwitcher } from '../js/lib/clinic-switcher.js';
     import { clearClinicStorage } from '../js/lib/clinic-context.js';
     import { signOut } from '../js/lib/auth.js';
-    import { closeBillingDrawer, openBillingDrawer, openPaymentInDrawer } from '../js/lib/billing-drawer.js';
+    import { closeBillingDrawer } from '../js/lib/billing-drawer.js';
 
     // Mobile Drawer Logic
     const drawer = document.getElementById('mobile-drawer');
@@ -112,11 +112,6 @@ const path = Astro.url.pathname;
     // Billing Modal Close Button
     document.getElementById('billing-close')?.addEventListener('click', closeBillingDrawer);
     document.getElementById('billing-backdrop')?.addEventListener('click', closeBillingDrawer);
-
-    // Desktop Header Quick Buttons
-    document.getElementById('header-payment-in-btn')?.addEventListener('click', () => {
-      openPaymentInDrawer();
-    });
 
     // Logout logic
     async function handleLogout() {

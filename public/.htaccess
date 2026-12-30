@@ -13,12 +13,12 @@
     Header set X-LiteSpeed-Cache-Control "no-cache"
   </FilesMatch>
 
-  <Files "sw.js">
+  <FilesMatch "^(sw\.js|version\.json)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
     Header set Expires "0"
     Header set X-LiteSpeed-Cache-Control "no-cache"
-  </Files>
+  </FilesMatch>
 
   # Content-hashed Astro JS/CSS bundles can be cached long-term safely
   <FilesMatch "\.[A-Za-z0-9_-]{8}\.(js|css)$">

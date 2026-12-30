@@ -144,6 +144,38 @@ const path = Astro.url.pathname;
       }).catch(() => {});
     }
 
+    // Auto-reload installed mobile PWA when a newer build is deployed
+    const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '';
+    let lastVersionCheck = 0;
+    async function checkAppUpdate(force = false) {
+      if (!CURRENT_BUILD_ID) return;
+      const now = Date.now();
+      if (!force && now - lastVersionCheck < 30_000) return;
+      lastVersionCheck = now;
+      try {
+        const res = await fetch(`/version.json?t=${now}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const latest = data?.buildId ? String(data.buildId) : '';
+        if (latest && latest !== CURRENT_BUILD_ID) {
+          if (sessionStorage.getItem('ah_appt_reloaded_build') === latest) return;
+          sessionStorage.setItem('ah_appt_reloaded_build', latest);
+          if ('caches' in window) {
+            const keys = await caches.keys().catch(() => []);
+            await Promise.all(keys.map((k) => caches.delete(k))).catch(() => {});
+          }
+          location.reload();
+        }
+      } catch {}
+    }
+    checkAppUpdate(true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkAppUpdate();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) checkAppUpdate(true);
+    });
+
     // Initialize Auth and UI
     (async () => {
       const user = await requireAuth();

@@ -10,8 +10,8 @@ let savedThisSession = false;   // Did we dispatch a save event for this open?
 
 function buildDrawerUrl(mode, patientId = null, clinicId = null) {
   const base = mode === 'payment-in'
-    ? 'https://billbook.asianhomeocare.in/payments-in'
-    : 'https://billbook.asianhomeocare.in/invoice';
+    ? 'https://billbook.asianhomeocare.in/payments-in/'
+    : 'https://billbook.asianhomeocare.in/invoice/';
   const params = new URLSearchParams();
   if (patientId) params.set('patientId', patientId);
   if (clinicId) params.set('clinicId', clinicId);

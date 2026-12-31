@@ -18,6 +18,26 @@ function normalizeClinicIds(clinicIdOrIds) {
   return [...new Set(arr.filter(Boolean))];
 }
 
+/**
+ * Fetch documents matching `(clinicId == cid, patientId == pid)` across allowed
+ * clinics in parallel, deduplicated by document ID (required for staff rules).
+ */
+async function fetchDocsByClinicAndPatient(colName, clinicIds, patientId) {
+  if (!clinicIds.length || !patientId) return [];
+  const snaps = await Promise.all(
+    clinicIds.map((cid) =>
+      getDocs(query(collection(db, colName), where('clinicId', '==', cid), where('patientId', '==', patientId)))
+    )
+  );
+  const byId = new Map();
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      if (!byId.has(d.id)) byId.set(d.id, { id: d.id, ...d.data() });
+    }
+  }
+  return [...byId.values()];
+}
+
 function pickMatch(matches, preferredClinicId, createdAt) {
   const sameClinic = matches.filter((a) => !a.clinicId || !preferredClinicId || a.clinicId === preferredClinicId);
   const pool = sameClinic.length > 0 ? sameClinic : matches;
@@ -92,13 +112,12 @@ export function startInvoiceSync(clinicIdOrIds, getAppointments, options = {}) {
 
     await Promise.all(patientIds.map(async (pid) => {
       try {
-        const [invSnap, apptSnap] = await Promise.all([
-          getDocs(query(collection(db, 'invoices'), where('patientId', '==', pid))),
-          getDocs(query(collection(db, 'appointments'), where('patientId', '==', pid)))
+        const [invDocs, apptDocs] = await Promise.all([
+          fetchDocsByClinicAndPatient('invoices', clinicIds, pid),
+          fetchDocsByClinicAndPatient('appointments', clinicIds, pid)
         ]);
 
-        const patientInvs = invSnap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
+        const patientInvs = invDocs
           .filter((inv) => {
             if (!inv || inv.deleted === true || !inv.invoiceDate) return false;
             if (inv.clinicId && !clinicIds.includes(inv.clinicId)) return false;
@@ -108,8 +127,7 @@ export function startInvoiceSync(clinicIdOrIds, getAppointments, options = {}) {
         if (patientInvs.length === 0) return;
 
         const activeDatesWithOtherVisits = new Set(
-          apptSnap.docs
-            .map((d) => ({ id: d.id, ...d.data() }))
+          apptDocs
             .filter((x) => x.deleted !== true && x.status !== 'cancelled' && x.date)
             .map((x) => `${x.id}::${x.date}`)
         );

@@ -218,19 +218,39 @@ export async function updatePatient(id, changes) {
 }
 
 /**
+ * Query documents by `(clinicId == cid, fieldName == value)` across all allowed
+ * clinics in parallel, deduplicated by document ID (required by staff rules).
+ */
+async function queryByClinicAndField(colName, clinicIds, fieldName, value) {
+  if (!clinicIds.length || !value) return [];
+  const snaps = await Promise.all(
+    clinicIds.map((cid) =>
+      getDocs(query(collection(db, colName), where('clinicId', '==', cid), where(fieldName, '==', value)))
+    )
+  );
+  const byId = new Map();
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      if (!byId.has(d.id)) byId.set(d.id, d);
+    }
+  }
+  return [...byId.values()];
+}
+
+/**
  * Sync updated name/phone to appointments, followUps, and calls
  */
 async function syncPatientDetails(patientId, newName, newPhone) {
+  const clinicIds = normalizeClinicIds(me()?.clinicIds || []);
+  if (!clinicIds.length) return;
   const collections = ['appointments', 'followUps', 'calls'];
 
   for (const colName of collections) {
     try {
-      // Query only by patientId to avoid composite index
-      const q = query(collection(db, colName), where('patientId', '==', patientId));
-      const snap = await getDocs(q);
+      const docs = await queryByClinicAndField(colName, clinicIds, 'patientId', patientId);
 
       const updates = [];
-      snap.forEach((d) => {
+      docs.forEach((d) => {
         const data = d.data();
         const updateData = {};
         let needsUpdate = false;
@@ -269,16 +289,18 @@ async function syncPatientDetails(patientId, newName, newPhone) {
 export async function checkPatientReferences(patientId) {
   if (!patientId) return { hasReferences: false, count: 0 };
 
+  const clinicIds = normalizeClinicIds(me()?.clinicIds || []);
+  if (!clinicIds.length) return { hasReferences: false, count: 0 };
+
   let count = 0;
   // We check: appointments, followUps, calls, invoices
   const collectionsToCheck = ['appointments', 'followUps', 'calls', 'invoices'];
 
   for (const colName of collectionsToCheck) {
     try {
-      const q = query(collection(db, colName), where('patientId', '==', patientId));
-      const snap = await getDocs(q);
+      const docs = await queryByClinicAndField(colName, clinicIds, 'patientId', patientId);
       // Only count non-deleted ones
-      snap.forEach((d) => {
+      docs.forEach((d) => {
         if (d.data().deleted !== true) count++;
       });
     } catch (err) {
@@ -323,17 +345,16 @@ export async function mergePatients(keepId, absorbId, keepData) {
   if (keepId === absorbId) throw new Error('mergePatients: cannot merge patient into themselves');
 
   const m = me();
+  const clinicIds = normalizeClinicIds(m?.clinicIds || []);
   const batch = writeBatch(db);
 
   const collectionsToUpdate = ['appointments', 'followUps', 'calls', 'invoices'];
 
   for (const colName of collectionsToUpdate) {
     try {
-      // Query only by patientId to avoid composite index
-      const q = query(collection(db, colName), where('patientId', '==', absorbId));
-      const snap = await getDocs(q);
+      const docs = await queryByClinicAndField(colName, clinicIds, 'patientId', absorbId);
 
-      snap.forEach((d) => {
+      docs.forEach((d) => {
         const ref = doc(db, colName, d.id);
         // Overwrite the patient snapshot fields AND the ID
         batch.update(ref, {
@@ -350,9 +371,8 @@ export async function mergePatients(keepId, absorbId, keepData) {
 
   // Repoint referral links from other patients that referenced the absorbed patient
   try {
-    const refQ = query(collection(db, 'patients'), where('referredByPatientId', '==', absorbId));
-    const refSnap = await getDocs(refQ);
-    refSnap.forEach((d) => {
+    const refDocs = await queryByClinicAndField('patients', clinicIds, 'referredByPatientId', absorbId);
+    refDocs.forEach((d) => {
       if (d.id === absorbId || d.id === keepId) return;
       batch.update(doc(db, 'patients', d.id), {
         referredByPatientId: keepId,

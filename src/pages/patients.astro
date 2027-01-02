@@ -23,7 +23,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div class="mb-4">
       <div class="relative">
         <i class="bi bi-search absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-[16px]"></i>
-        <input id="pt-search" type="search" autocomplete="off" placeholder="Search by name or phone..."
+        <input id="pt-search" type="search" autocomplete="off" placeholder="Search by any name (first, middle, last) or phone..."
           class="w-full h-12 pl-12 pr-4 rounded-xl border border-hairline bg-white text-[15px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all shadow-sm" />
       </div>
     </div>
@@ -115,16 +115,20 @@ import AppLayout from '../layouts/AppLayout.astro';
         <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1.5">Referral</label>
         <select id="np-referral"
           class="w-full h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all">
+          <option value="">— Select —</option>
           <option value="Google">Google</option>
           <option value="Website">Website</option>
-          <option value="Referral">Referral</option>
-          <option value="Direct">Direct</option>
+          <option value="Practo">Practo</option>
+          <option value="Justdial">Justdial</option>
+          <option value="DocGenie">DocGenie</option>
+          <option value="Referral">Patient Referral</option>
+          <option value="Direct">Walk-in / Direct</option>
         </select>
 
         <!-- Referring Patient Picker (shown when Referral is selected) -->
         <div id="np-referrer-wrap" class="hidden mt-3 p-3 rounded-xl border border-hairline bg-surface-hover/40 space-y-2">
-          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Patient)</label>
-          <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
+          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Optional)</label>
+          <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search any name/phone, or quick-add old patient..."
             class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
           <div id="np-referrer-results" class="rounded-xl border border-hairline bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
           <div id="np-referrer-selected" class="hidden flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-hairline text-[12.5px]">
@@ -225,6 +229,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     import { getActiveClinicId, getSharedPatientClinicIds, clinicBadgeHtml } from '../js/lib/clinic-context.js';
     import { fetchAll as fetchAllPatients, create as createPatient, findExact, searchByPhone, mergePatients } from '../js/patients.js';
     import { createReferralController, normalizeAgeForSave } from '../js/lib/patient-details.js';
+    import { filterAndRankPatients } from '../js/lib/patient-search.js';
     import { showToast } from '../js/lib/toast.js';
     import { renderPatientListSkeleton, isValidTenDigitPhone, setFieldValidTick, morphButton, waitMs } from '../js/lib/ui-fx.js';
 
@@ -359,11 +364,8 @@ import AppLayout from '../layouts/AppLayout.astro';
     }
 
     function runSearch(q) {
-      const lowerQ = q.toLowerCase();
-      state.filtered = state.allPatients.filter((p) => {
-        const nameMatch = (p.name || '').toLowerCase().includes(lowerQ);
-        const phoneMatch = (p.phone || '').includes(lowerQ);
-        return nameMatch || phoneMatch;
+      state.filtered = filterAndRankPatients(state.allPatients, q, {
+        limit: state.allPatients.length || 5000
       });
       state.displayedCount = 50;
       updateCount();
@@ -419,7 +421,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       if (ageUnit) ageUnit.value = 'years';
       if (sex) sex.value = 'Male';
       if (address) address.value = '';
-      npReferralCtrl.reset('Google');
+      npReferralCtrl.reset('');
       if (saveBtn) {
         morphButton(saveBtn, 'idle');
         saveBtn.disabled = true;
@@ -443,7 +445,7 @@ import AppLayout from '../layouts/AppLayout.astro';
         modal.classList.add('hidden');
         modal.classList.remove('flex');
       }
-      npReferralCtrl.reset('Google');
+      npReferralCtrl.reset('');
     }
 
     function updateSaveState() {
@@ -636,15 +638,12 @@ import AppLayout from '../layouts/AppLayout.astro';
       const empty = document.getElementById('merge-absorb-empty');
       if (!list || !empty) return;
 
-      const query = (q || '').trim().toLowerCase();
       const keepId = state.mergeKeep ? state.mergeKeep.id : null;
 
-      state.mergeCandidates = state.allPatients.filter((p) => {
-        if (p.id === keepId) return false;
-        if (!query) return true;
-        return (p.name || '').toLowerCase().includes(query)
-          || (p.phone || '').includes(query);
-      }).slice(0, 30);
+      state.mergeCandidates = filterAndRankPatients(state.allPatients, q, {
+        limit: 30,
+        excludeId: keepId
+      });
 
       if (state.mergeCandidates.length === 0) {
         list.innerHTML = `<div class="p-4 text-center text-ink-faint text-[13px]">No matches. Try a different name or phone.</div>`;

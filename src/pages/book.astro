@@ -221,14 +221,17 @@ import AppLayout from "../layouts/AppLayout.astro";
           <option value="">— Select —</option>
           <option value="Google">Google</option>
           <option value="Website">Website</option>
-          <option value="Referral">Referral</option>
-          <option value="Direct">Direct</option>
+          <option value="Practo">Practo</option>
+          <option value="Justdial">Justdial</option>
+          <option value="DocGenie">DocGenie</option>
+          <option value="Referral">Patient Referral</option>
+          <option value="Direct">Walk-in / Direct</option>
         </select>
 
         <!-- Referring Patient Picker (shown when Referral is selected) -->
         <div id="np-referrer-wrap" class="hidden mt-2.5 p-3 rounded-lg border border-hairline bg-surface-hover/50 space-y-2">
-          <label class="block text-[10.5px] font-bold tracking-wider text-ink-mute uppercase">Referred By (Patient)</label>
-          <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
+          <label class="block text-[10.5px] font-bold tracking-wider text-ink-mute uppercase">Referred By (Optional)</label>
+          <input id="np-referrer-search" type="text" autocomplete="off" placeholder="Search any name/phone, or quick-add old patient..."
             class="w-full h-9 px-3 rounded-lg border border-hairline bg-surface text-[13px] focus:outline-none focus:border-blue-500 transition-colors" />
           <div id="np-referrer-results" class="rounded-lg border border-hairline bg-surface overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
           <div id="np-referrer-selected" class="hidden flex items-center justify-between bg-surface px-3 py-2 rounded-lg border border-hairline text-[12.5px]">

@@ -247,14 +247,17 @@ import AppLayout from '../layouts/AppLayout.astro';
           <option value="">— Select —</option>
           <option value="Google">Google</option>
           <option value="Website">Website</option>
-          <option value="Referral">Referral</option>
-          <option value="Direct">Direct</option>
+          <option value="Practo">Practo</option>
+          <option value="Justdial">Justdial</option>
+          <option value="DocGenie">DocGenie</option>
+          <option value="Referral">Patient Referral</option>
+          <option value="Direct">Walk-in / Direct</option>
         </select>
 
         <!-- Referring Patient Picker (shown when Referral is selected) -->
         <div id="ep-referrer-wrap" class="hidden mt-3 p-3 rounded-xl border border-hairline bg-surface-hover/40 space-y-2">
-          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Patient)</label>
-          <input id="ep-referrer-search" type="text" autocomplete="off" placeholder="Search referring patient name or phone..."
+          <label class="block text-[11px] font-bold tracking-widest text-ink-faint uppercase">Referred By (Optional)</label>
+          <input id="ep-referrer-search" type="text" autocomplete="off" placeholder="Search any name/phone, or quick-add old patient..."
             class="w-full h-10 px-3 rounded-xl border border-hairline bg-white text-[13.5px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
           <div id="ep-referrer-results" class="rounded-xl border border-hairline bg-white overflow-hidden max-h-[150px] overflow-y-auto empty:hidden divide-y divide-hairline"></div>
           <div id="ep-referrer-selected" class="hidden flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-hairline text-[12.5px]">

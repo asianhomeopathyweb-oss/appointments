@@ -4,6 +4,8 @@ import { getActiveClinicId, clinicName, clinicCode } from './lib/clinic-context.
 import { showToast } from './lib/toast.js';
 import { writeAudit } from './lib/activity-log.js';
 import { morphButton, waitMs } from './lib/ui-fx.js';
+import { esc } from './lib/format.js';
+import { loadReferralSources, saveReferralSources } from './lib/referral-sources.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -79,4 +81,147 @@ export async function startSettingsView() {
       saveBtn.disabled = false;
     }
   });
+
+  // 3. Patient Sources (Global)
+  await initReferralSourcesCard();
+}
+
+async function initReferralSourcesCard() {
+  const listEl = $('#rs-list');
+  const inputEl = $('#rs-new-name');
+  const addBtn = $('#rs-add-btn');
+  const statusEl = $('#rs-save-status');
+  if (!listEl || !inputEl || !addBtn) return;
+
+  let items = await loadReferralSources({ forceRefresh: true });
+  let saving = false;
+
+  function showStatus(text) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.classList.remove('hidden');
+    clearTimeout(statusEl._timer);
+    statusEl._timer = setTimeout(() => statusEl.classList.add('hidden'), 1800);
+  }
+
+  async function persist(nextItems, toastMsg) {
+    if (saving) return;
+    saving = true;
+    addBtn.disabled = true;
+    render();
+    try {
+      items = await saveReferralSources(nextItems);
+      showStatus('Saved');
+      if (toastMsg) showToast(toastMsg);
+    } catch (err) {
+      console.error('[settings] referral sources save failed:', err);
+      showToast('Could not save sources', 'error');
+      items = await loadReferralSources({ forceRefresh: true });
+    } finally {
+      saving = false;
+      addBtn.disabled = false;
+      render();
+    }
+  }
+
+  function render() {
+    listEl.innerHTML = items
+      .map((item, idx) => {
+        const isFirst = idx === 0;
+        const isLast = idx === items.length - 1;
+        const isSystem = item.system === true || item.value === 'Referral';
+        const toggleCls = item.active
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
+
+        return `
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white ${!item.active ? 'opacity-65' : ''}">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" data-rs-move="-1" data-rs-idx="${idx}" ${isFirst || saving ? 'disabled' : ''}
+                  aria-label="Move up" title="Move up"
+                  class="w-7 h-7 rounded-lg border border-hairline bg-surface hover:bg-surface-hover text-ink-mute grid place-items-center disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                  <i class="bi bi-chevron-up text-[11px]"></i>
+                </button>
+                <button type="button" data-rs-move="1" data-rs-idx="${idx}" ${isLast || saving ? 'disabled' : ''}
+                  aria-label="Move down" title="Move down"
+                  class="w-7 h-7 rounded-lg border border-hairline bg-surface hover:bg-surface-hover text-ink-mute grid place-items-center disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                  <i class="bi bi-chevron-down text-[11px]"></i>
+                </button>
+              </div>
+              <div class="min-w-0">
+                <div class="text-[13.5px] font-semibold text-ink truncate">${esc(item.label)}</div>
+                ${isSystem ? `<div class="text-[10.5px] text-ink-faint">Opens patient referrer search picker</div>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${isSystem
+                ? `<span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">Core</span>`
+                : `<button type="button" data-rs-toggle="${idx}" ${saving ? 'disabled' : ''}
+                    class="h-7 px-3 rounded-full border text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${toggleCls}">
+                    ${item.active ? 'Showing' : 'Hidden'}
+                  </button>`}
+            </div>
+          </div>`;
+      })
+      .join('');
+  }
+
+  async function addSource() {
+    const raw = inputEl.value.trim().replace(/\s+/g, ' ');
+    if (!raw) {
+      inputEl.focus();
+      return;
+    }
+    const existingIdx = items.findIndex(
+      (x) => x.value.toLowerCase() === raw.toLowerCase() || x.label.toLowerCase() === raw.toLowerCase()
+    );
+    if (existingIdx >= 0) {
+      if (!items[existingIdx].active) {
+        const next = items.map((x, i) => (i === existingIdx ? { ...x, active: true } : x));
+        inputEl.value = '';
+        await persist(next, `${items[existingIdx].label} re-enabled`);
+      } else {
+        showToast(`${items[existingIdx].label} already exists`, 'info');
+      }
+      return;
+    }
+
+    const next = [...items, { value: raw, label: raw, active: true, system: false }];
+    inputEl.value = '';
+    await persist(next, `Added ${raw}`);
+  }
+
+  addBtn.addEventListener('click', addSource);
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addSource();
+    }
+  });
+
+  listEl.addEventListener('click', async (e) => {
+    const toggleBtn = e.target.closest('[data-rs-toggle]');
+    if (toggleBtn) {
+      const idx = Number(toggleBtn.getAttribute('data-rs-toggle'));
+      const item = items[idx];
+      if (!item || item.system) return;
+      const next = items.map((x, i) => (i === idx ? { ...x, active: !x.active } : x));
+      await persist(next, `${item.label} ${item.active ? 'hidden' : 'shown'}`);
+      return;
+    }
+
+    const moveBtn = e.target.closest('[data-rs-move]');
+    if (moveBtn) {
+      const idx = Number(moveBtn.getAttribute('data-rs-idx'));
+      const delta = Number(moveBtn.getAttribute('data-rs-move'));
+      const swapIdx = idx + delta;
+      if (swapIdx < 0 || swapIdx >= items.length) return;
+      const next = items.slice();
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      await persist(next);
+    }
+  });
+
+  render();
 }

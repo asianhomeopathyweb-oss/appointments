@@ -2,14 +2,14 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Settings">
-  <div class="w-full max-w-[900px] mx-auto px-4 md:px-8 py-6 flex flex-col h-full bg-canvas">
+  <div class="w-full max-w-[900px] mx-auto px-4 md:px-8 py-6 space-y-6 bg-canvas">
 
     <!-- Header -->
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap">
       <div>
         <div class="text-[11px] font-bold tracking-widest text-ink-faint uppercase mb-1">Admin</div>
         <div class="flex items-center gap-3 flex-wrap">
-          <div class="text-[24px] font-bold text-ink tracking-tight">Clinic Schedule</div>
+          <div class="text-[24px] font-bold text-ink tracking-tight">Clinic Settings</div>
           <span id="settings-clinic-badge" class="hidden text-[12px] font-semibold text-accent bg-accent-soft px-2.5 py-0.5 rounded-full"></span>
         </div>
       </div>
@@ -20,10 +20,16 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
 
     <!-- Form Card -->
-    <form id="settings-form" class="bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden flex flex-col flex-1 max-h-[calc(100vh-180px)]">
-      
-      <!-- Scrollable Form Body -->
-      <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
+    <form id="settings-form" class="bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden flex flex-col">
+      <div class="px-6 md:px-8 py-4 border-b border-hairline bg-surface-hover/25 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[15px] font-bold text-ink">Clinic Schedule</div>
+          <div class="text-[12px] text-ink-mute">Operating hours, slot size, and open days for the selected clinic.</div>
+        </div>
+      </div>
+
+      <!-- Form Body -->
+      <div class="p-6 md:p-8 space-y-8">
         
         <!-- Operating Hours -->
         <div>
@@ -109,6 +115,36 @@ import AppLayout from '../layouts/AppLayout.astro';
       </div>
 
     </form>
+
+    <!-- Patient Sources (Global) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-hairline overflow-hidden">
+      <div class="px-6 md:px-8 py-4 border-b border-hairline bg-surface-hover/25 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-[15px] font-bold text-ink">Patient Sources</h2>
+            <span class="text-[10.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">All Clinics</span>
+          </div>
+          <p class="text-[12px] text-ink-mute mt-0.5">Add platforms like Practo, Justdial, DocGenie, or Instagram. Hide old sources instead of deleting so reports stay accurate.</p>
+        </div>
+        <span id="rs-save-status" class="text-[12px] font-semibold text-emerald-700 hidden">Saved</span>
+      </div>
+
+      <div class="p-6 md:p-8 space-y-4">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="rs-new-name" type="text" maxlength="40" autocomplete="off"
+            placeholder="Add platform or source (e.g., Instagram, Lybrate, YouTube)..."
+            class="flex-1 h-11 px-4 rounded-xl border border-hairline bg-surface text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all" />
+          <button id="rs-add-btn" type="button"
+            class="h-11 px-5 rounded-xl bg-accent hover:bg-accent-hover text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 shadow-sm cursor-pointer">
+            <i class="bi bi-plus-lg"></i> Add Source
+          </button>
+        </div>
+
+        <div id="rs-list" class="divide-y divide-hairline border border-hairline rounded-xl overflow-hidden bg-surface/40">
+          <div class="px-4 py-3 text-[13px] text-ink-faint">Loading sources...</div>
+        </div>
+      </div>
+    </section>
 
   </div>
 

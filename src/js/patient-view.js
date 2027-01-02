@@ -11,6 +11,7 @@ import { listForPatient as listFollowupsForPatient, FOLLOWUP_CATEGORIES } from '
 import { openBillingDrawer } from './lib/billing-drawer.js';
 import { todayISO, fmtDate, fmtSlot } from './date-utils.js';
 import { createReferralController, normalizeAgeForSave } from './lib/patient-details.js';
+import { filterAndRankPatients } from './lib/patient-search.js';
 import {
   normalizeCourierAddressList,
   buildDefaultDraft,
@@ -873,14 +874,11 @@ function renderMergeCandidates(q) {
   const list = $('#merge-absorb-list');
   if (!list) return;
 
-  const query = (q || '').trim().toLowerCase();
   const keepId = state.patientId;
-
-  state.mergeCandidates = state.allPatients.filter((p) => {
-    if (p.id === keepId) return false;
-    if (!query) return true;
-    return (p.name || '').toLowerCase().includes(query) || (p.phone || '').includes(query);
-  }).slice(0, 30);
+  state.mergeCandidates = filterAndRankPatients(state.allPatients, q, {
+    limit: 30,
+    excludeId: keepId
+  });
 
   if (state.mergeCandidates.length === 0) {
     list.innerHTML = `<div class="p-4 text-center text-ink-faint text-[13px]">No matches. Try a different name or phone.</div>`;

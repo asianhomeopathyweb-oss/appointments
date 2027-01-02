@@ -26,6 +26,95 @@ import { me } from './lib/auth-guards.js';
 import { writeAudit } from './lib/activity-log.js';
 import { normalizeCourierAddressList } from './lib/courier-addresses.js';
 import { clearClinicCache } from './lib/clinic-cache.js';
+import {
+  buildSearchTokens,
+  filterAndRankPatients,
+  normalizeDigits,
+  normalizeSearchText
+} from './lib/patient-search.js';
+
+const PATIENTS_CACHE_TTL_MS = 5 * 60 * 1000;
+const PATIENTS_SESSION_PREFIX = 'ah.patientsCache.v1:';
+const _clinicMemCache = new Map();
+const _inflightClinicFetches = new Map();
+
+function getCacheUid() {
+  try { return me()?.uid || ''; } catch { return ''; }
+}
+
+function readCachedClinicPatients(clinicId) {
+  const uid = getCacheUid();
+  const now = Date.now();
+  const mem = _clinicMemCache.get(clinicId);
+  if (mem && (!uid || mem.uid === uid) && (now - mem.savedAt) < PATIENTS_CACHE_TTL_MS) {
+    return mem.rows;
+  }
+  try {
+    const raw = sessionStorage.getItem(`${PATIENTS_SESSION_PREFIX}${clinicId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.rows)) return null;
+    if (uid && parsed.uid && parsed.uid !== uid) return null;
+    if ((now - (parsed.savedAt || 0)) >= PATIENTS_CACHE_TTL_MS) {
+      sessionStorage.removeItem(`${PATIENTS_SESSION_PREFIX}${clinicId}`);
+      return null;
+    }
+    _clinicMemCache.set(clinicId, parsed);
+    return parsed.rows;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedClinicPatients(clinicId, rows) {
+  const entry = { uid: getCacheUid(), savedAt: Date.now(), rows };
+  _clinicMemCache.set(clinicId, entry);
+  try {
+    sessionStorage.setItem(`${PATIENTS_SESSION_PREFIX}${clinicId}`, JSON.stringify(entry));
+  } catch {
+    // Ignore sessionStorage quota limits
+  }
+}
+
+export function invalidatePatientsCache(clinicId = null) {
+  if (!clinicId) {
+    _clinicMemCache.clear();
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(PATIENTS_SESSION_PREFIX)) sessionStorage.removeItem(k);
+      }
+    } catch {}
+    return;
+  }
+  _clinicMemCache.delete(clinicId);
+  try { sessionStorage.removeItem(`${PATIENTS_SESSION_PREFIX}${clinicId}`); } catch {}
+}
+
+async function fetchClinicPatients(clinicId, { forceRefresh = false } = {}) {
+  if (!forceRefresh) {
+    const cached = readCachedClinicPatients(clinicId);
+    if (cached) return cached;
+  }
+  if (!forceRefresh && _inflightClinicFetches.has(clinicId)) {
+    return _inflightClinicFetches.get(clinicId);
+  }
+  const p = (async () => {
+    const snap = await getDocs(query(collection(db, 'patients'), where('clinicId', '==', clinicId)));
+    const rows = [];
+    for (const d of snap.docs) {
+      const data = d.data();
+      if (data.deleted === true) continue;
+      rows.push({ id: d.id, ...data });
+    }
+    writeCachedClinicPatients(clinicId, rows);
+    return rows;
+  })().finally(() => {
+    _inflightClinicFetches.delete(clinicId);
+  });
+  _inflightClinicFetches.set(clinicId, p);
+  return p;
+}
 
 // Helper to force Title Case
 function toTitleCase(str) {
@@ -42,54 +131,57 @@ function normalizeClinicIds(clinicIdOrIds) {
 }
 
 /**
- * Fetch all non-deleted patients across one or more clinicIds in parallel.
+ * Fetch all non-deleted patients across one or more clinicIds in parallel
+ * (uses 5-minute in-memory + sessionStorage cache to minimize Firestore reads).
  */
-export async function fetchAll(clinicIdOrIds) {
+export async function fetchAll(clinicIdOrIds, { forceRefresh = false } = {}) {
   const clinicIds = normalizeClinicIds(clinicIdOrIds);
   if (clinicIds.length === 0) return [];
 
-  const snaps = await Promise.all(
-    clinicIds.map((cid) =>
-      getDocs(query(collection(db, 'patients'), where('clinicId', '==', cid)))
-    )
+  const lists = await Promise.all(
+    clinicIds.map((cid) => fetchClinicPatients(cid, { forceRefresh }))
   );
 
   const byId = new Map();
-  for (const snap of snaps) {
-    for (const d of snap.docs) {
-      if (byId.has(d.id)) continue;
-      const data = d.data();
-      if (data.deleted === true) continue;
-      byId.set(d.id, { id: d.id, ...data });
+  for (const rows of lists) {
+    for (const row of rows) {
+      if (!row || row.deleted === true || byId.has(row.id)) continue;
+      byId.set(row.id, row);
     }
   }
   return [...byId.values()];
 }
 
 /**
- * Search patients by name prefix (case-insensitive) across one or more clinics.
+ * Smart multi-word patient search (first, middle, 4th/last name, any case,
+ * irregular spaces/punctuation, out-of-order words, or partial digits).
  */
-export async function searchByName(clinicIdOrIds, prefix, max = 20) {
-  const p = (prefix || '').trim().toLowerCase();
-  if (!p) return [];
+export async function searchByName(clinicIdOrIds, queryText, max = 20) {
+  const q = String(queryText || '').trim();
+  if (!q) return [];
   const all = await fetchAll(clinicIdOrIds);
-  return all
-    .filter((x) => {
-      const n = (x.name_lower || x.name || '').toLowerCase();
-      return n.startsWith(p);
-    })
-    .slice(0, max);
+  return filterAndRankPatients(all, q, { limit: max });
 }
 
 /**
- * Search patients by exact phone number across one or more clinics.
+ * Search patients by exact phone number (10-digit normalized) for duplicate guards.
  */
 export async function searchByPhone(clinicIdOrIds, phone) {
   const p = (phone || '').trim();
-  if (!p) return [];
+  const digits = normalizeDigits(p);
+  if (!p && !digits) return [];
+  const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
   const all = await fetchAll(clinicIdOrIds);
   return all
-    .filter((x) => (x.phone || '').trim() === p)
+    .filter((x) => {
+      const xp = (x.phone || '').trim();
+      if (p && xp === p) return true;
+      if (tail10.length >= 10) {
+        const xd = normalizeDigits(xp);
+        return xd.length >= 10 && xd.slice(-10) === tail10;
+      }
+      return false;
+    })
     .slice(0, 10);
 }
 
@@ -100,10 +192,12 @@ export async function get(id) {
   return { id: snap.id, ...snap.data() };
 }
 
-/** Check for an exact lowercased-name match across one or more clinics. */
+/** Check for an exact normalized-name match across one or more clinics. */
 export async function findExact(clinicIdOrIds, nameLower) {
+  const norm = normalizeSearchText(nameLower);
+  if (!norm) return null;
   const all = await fetchAll(clinicIdOrIds);
-  const match = all.find((x) => (x.name_lower || x.name || '').toLowerCase() === nameLower);
+  const match = all.find((x) => normalizeSearchText(x.name_lower || x.name || '') === norm);
   return match || null;
 }
 
@@ -120,7 +214,8 @@ export async function create({
   referral,
   referredByPatientId,
   referredByPatientName,
-  courierAddresses
+  courierAddresses,
+  isLegacyPatient = false
 }) {
   const m = me();
   const finalName = toTitleCase(name);
@@ -131,6 +226,7 @@ export async function create({
   const record = {
     name: finalName,
     name_lower: finalName.toLowerCase(),
+    searchTokens: buildSearchTokens(finalName, trimmedPhone),
     phone: trimmedPhone,
     clinicId,
     age: (age === null || age === undefined || age === '') ? null : Number(age),
@@ -140,6 +236,7 @@ export async function create({
     referredByPatientId: isReferral ? String(referredByPatientId || '').trim() : '',
     referredByPatientName: isReferral ? toTitleCase(referredByPatientName || '') : '',
     courierAddresses: normalizeCourierAddressList(courierAddresses),
+    ...(isLegacyPatient ? { isLegacyPatient: true } : {}),
     created_at: serverTimestamp(),
     createdBy: m.uid,
     createdByEmail: m.email || '',
@@ -149,6 +246,8 @@ export async function create({
   };
 
   const ref = await addDoc(collection(db, 'patients'), record);
+  invalidatePatientsCache(clinicId);
+  clearClinicCache(clinicId);
   try { await writeAudit('patient_created', ref.id, clinicId); } catch {}
   return ref.id;
 }
@@ -172,6 +271,23 @@ export async function updatePatient(id, changes) {
   }
   if (typeof patch.phone === 'string') {
     patch.phone = patch.phone.trim();
+  }
+  if (typeof patch.name === 'string' || typeof patch.phone === 'string') {
+    let tokenName = patch.name;
+    let tokenPhone = patch.phone;
+    if (tokenName === undefined || tokenPhone === undefined) {
+      let existing = null;
+      for (const entry of _clinicMemCache.values()) {
+        const hit = entry?.rows?.find((r) => r.id === id);
+        if (hit) { existing = hit; break; }
+      }
+      if (!existing) {
+        try { existing = await get(id); } catch {}
+      }
+      if (tokenName === undefined) tokenName = existing?.name || '';
+      if (tokenPhone === undefined) tokenPhone = existing?.phone || '';
+    }
+    patch.searchTokens = buildSearchTokens(tokenName, tokenPhone);
   }
   if (typeof patch.address === 'string') {
     patch.address = patch.address.trim();
@@ -212,6 +328,7 @@ export async function updatePatient(id, changes) {
     await syncPatientDetails(id, patch.name, patch.phone);
   }
 
+  invalidatePatientsCache();
   clearClinicCache();
   try { await writeAudit('patient_updated', id, patch.clinicId || null); } catch {}
   return true;
@@ -329,6 +446,7 @@ export async function deletePatient(patientId) {
     deletedBy: m.uid
   });
 
+  invalidatePatientsCache();
   clearClinicCache();
   try { await writeAudit('patient_deleted', patientId); } catch {}
   return true;
@@ -406,6 +524,7 @@ export async function mergePatients(keepId, absorbId, keepData) {
   // Commit everything in one transaction
   await batch.commit();
 
+  invalidatePatientsCache();
   clearClinicCache();
   try { await writeAudit('patient_merged', keepId, keepData?.clinicId || null); } catch {}
   return true;
